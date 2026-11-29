@@ -1,0 +1,677 @@
+package com.padunada.app.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CenterFocusStrong
+import androidx.compose.material.icons.rounded.ZoomIn
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.padunada.app.model.SeatItem
+import com.padunada.app.model.StageConfig
+import com.padunada.app.model.TicketCategory
+import com.padunada.app.model.VenueFamily
+import com.padunada.app.ui.theme.CharcoalText
+import com.padunada.app.ui.theme.CreamBackground
+import com.padunada.app.ui.theme.DeepTeal
+import com.padunada.app.ui.theme.DeepTealDark
+import com.padunada.app.ui.theme.LightTeal
+import com.padunada.app.ui.theme.PlusJakartaSansFontFamily
+import com.padunada.app.ui.theme.RestrictedViewAmber
+import com.padunada.app.ui.theme.SoldOutDark
+import com.padunada.app.ui.theme.VibrantOrange
+import com.padunada.app.ui.theme.WheelchairBlue
+
+/**
+ * Denah spasial interaktif berbasis Canvas dengan pinch-to-zoom, pan, dan tap-to-select
+ * yang tersinkronisasi dua arah dengan daftar kategori 2D.
+ */
+@Composable
+fun SpatialFloorPlanCanvas(
+    venueFamily: VenueFamily,
+    stageConfig: StageConfig,
+    categories: List<TicketCategory>,
+    selectedCategoryId: String?,
+    onSelectCategory: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    heightDp: Int = 280
+) {
+    var scale by remember { mutableFloatStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+    val textMeasurer = rememberTextMeasurer()
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = DeepTealDark,
+            border = BorderStroke(1.5.dp, DeepTeal),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(heightDp.dp)
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(20.dp))
+                        .onSizeChanged { canvasSize = it }
+                        .pointerInput(categories, scale, offset) {
+                            detectTransformGestures { _, pan, zoom, _ ->
+                                val newScale = (scale * zoom).coerceIn(1f, 2.6f)
+                                val maxPanX = (size.width * (newScale - 1f)) / 2f + 40f
+                                val maxPanY = (size.height * (newScale - 1f)) / 2f + 40f
+                                val newOffset = if (newScale <= 1.02f) {
+                                    Offset.Zero
+                                } else {
+                                    Offset(
+                                        x = (offset.x + pan.x).coerceIn(-maxPanX, maxPanX),
+                                        y = (offset.y + pan.y).coerceIn(-maxPanY, maxPanY)
+                                    )
+                                }
+                                scale = newScale
+                                offset = newOffset
+                            }
+                        }
+                        .pointerInput(categories, scale, offset, canvasSize) {
+                            detectTapGestures { tap ->
+                                val w = size.width.toFloat().coerceAtLeast(1f)
+                                val h = size.height.toFloat().coerceAtLeast(1f)
+                                val cx = w / 2f
+                                val cy = h / 2f
+                                val localX = (tap.x - cx - offset.x) / scale + cx
+                                val localY = (tap.y - cy - offset.y) / scale + cy
+                                val normX = localX / w
+                                val normY = localY / h
+
+                                val hit = categories.lastOrNull { cat ->
+                                    normX >= cat.zoneNormX &&
+                                        normX <= cat.zoneNormX + cat.zoneNormW &&
+                                        normY >= cat.zoneNormY &&
+                                        normY <= cat.zoneNormY + cat.zoneNormH
+                                }
+                                if (hit != null) {
+                                    onSelectCategory(hit.id)
+                                }
+                            }
+                        }
+                ) {
+                    val w = size.width
+                    val h = size.height
+
+                    withTransform({
+                        translate(left = offset.x, top = offset.y)
+                        scale(scaleX = scale, scaleY = scale, pivot = Offset(w / 2f, h / 2f))
+                    }) {
+                        drawVenueShell(venueFamily = venueFamily, w = w, h = h)
+                        drawStageShape(stageConfig = stageConfig, w = w, h = h, textMeasurer = textMeasurer)
+
+                        categories.forEach { cat ->
+                            val isSelected = cat.id == selectedCategoryId
+                            drawZoneBlock(
+                                cat = cat,
+                                isSelected = isSelected,
+                                w = w,
+                                h = h,
+                                textMeasurer = textMeasurer
+                            )
+                        }
+                    }
+                }
+
+                // Top-left spatial hint pill
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = DeepTeal.copy(alpha = 0.9f),
+                    border = BorderStroke(1.dp, LightTeal.copy(alpha = 0.4f)),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ZoomIn,
+                            contentDescription = null,
+                            tint = CreamBackground,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = "Cubiti/geser untuk zoom • Ketuk zona",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CreamBackground
+                        )
+                    }
+                }
+
+                // Top-right reset zoom button
+                if (scale > 1.05f || offset != Offset.Zero) {
+                    Surface(
+                        shape = CircleShape,
+                        color = VibrantOrange,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(10.dp)
+                            .size(32.dp)
+                            .pointerInput(Unit) {
+                                detectTapGestures {
+                                    scale = 1f
+                                    offset = Offset.Zero
+                                }
+                            }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.CenterFocusStrong,
+                                contentDescription = "Reset Zoom",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+        FloorPlanLegendRow()
+    }
+}
+
+@Composable
+fun FloorPlanLegendRow(
+    showSeatItems: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        LegendChip(color = LightTeal, label = if (showSeatItems) "Tersedia" else "Zona Tersedia")
+        LegendChip(color = VibrantOrange, label = "Terpilih ✓")
+        LegendChip(color = SoldOutDark, label = "Terjual ✕")
+        LegendChip(color = RestrictedViewAmber, label = "Terbatas")
+    }
+}
+
+@Composable
+private fun LegendChip(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(10.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(color)
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = CharcoalText,
+            fontSize = 11.sp
+        )
+    }
+}
+
+private fun DrawScope.drawVenueShell(venueFamily: VenueFamily, w: Float, h: Float) {
+    val margin = 12.dp.toPx()
+    val shellRectSize = Size(w - margin * 2, h - margin * 2)
+    val dash = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
+
+    when (venueFamily) {
+        VenueFamily.STADIUM, VenueFamily.INDOOR_ARENA -> {
+            drawRoundRect(
+                color = DeepTeal,
+                topLeft = Offset(margin, margin),
+                size = shellRectSize,
+                cornerRadius = CornerRadius(h * 0.28f, h * 0.28f),
+                style = Stroke(width = 2.dp.toPx())
+            )
+            drawRoundRect(
+                color = LightTeal.copy(alpha = 0.22f),
+                topLeft = Offset(margin + 10.dp.toPx(), margin + 10.dp.toPx()),
+                size = Size(shellRectSize.width - 20.dp.toPx(), shellRectSize.height - 20.dp.toPx()),
+                cornerRadius = CornerRadius(h * 0.22f, h * 0.22f),
+                style = Stroke(width = 1.dp.toPx(), pathEffect = dash)
+            )
+        }
+        VenueFamily.THEATER_AUDITORIUM, VenueFamily.AMPHITHEATER_SLOPE -> {
+            val arch = Path().apply {
+                moveTo(w * 0.14f, margin)
+                lineTo(w * 0.86f, margin)
+                lineTo(w * 0.94f, h - margin)
+                quadraticTo(w * 0.5f, h + margin * 0.3f, w * 0.06f, h - margin)
+                close()
+            }
+            drawPath(path = arch, color = LightTeal.copy(alpha = 0.35f), style = Stroke(width = 2.dp.toPx()))
+        }
+        VenueFamily.OPEN_FIELD, VenueFamily.PLAZA_PUBLIC, VenueFamily.MULTI_STAGE -> {
+            drawRoundRect(
+                color = LightTeal.copy(alpha = 0.45f),
+                topLeft = Offset(margin, margin),
+                size = shellRectSize,
+                cornerRadius = CornerRadius(14.dp.toPx()),
+                style = Stroke(width = 1.8.dp.toPx(), pathEffect = dash)
+            )
+        }
+        else -> {
+            drawRoundRect(
+                color = LightTeal.copy(alpha = 0.4f),
+                topLeft = Offset(margin, margin),
+                size = shellRectSize,
+                cornerRadius = CornerRadius(18.dp.toPx()),
+                style = Stroke(width = 1.8.dp.toPx())
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawStageShape(
+    stageConfig: StageConfig,
+    w: Float,
+    h: Float,
+    textMeasurer: TextMeasurer
+) {
+    val labelStyle = TextStyle(
+        fontFamily = PlusJakartaSansFontFamily,
+        fontWeight = FontWeight.ExtraBold,
+        fontSize = 10.sp,
+        color = CreamBackground
+    )
+
+    when (stageConfig) {
+        StageConfig.STAGE_360 -> {
+            val center = Offset(w * 0.5f, h * 0.5f)
+            val r = minOf(w, h) * 0.13f
+            drawCircle(color = VibrantOrange, radius = r, center = center)
+            drawCircle(
+                color = CreamBackground.copy(alpha = 0.7f),
+                radius = r * 1.24f,
+                center = center,
+                style = Stroke(width = 1.5.dp.toPx())
+            )
+            val measured = textMeasurer.measure("360°", style = labelStyle)
+            drawText(
+                textLayoutResult = measured,
+                topLeft = Offset(center.x - measured.size.width / 2f, center.y - measured.size.height / 2f)
+            )
+        }
+        StageConfig.CATWALK_B_STAGE -> {
+            // Main stage
+            drawRoundRect(
+                color = VibrantOrange,
+                topLeft = Offset(w * 0.30f, h * 0.08f),
+                size = Size(w * 0.40f, h * 0.11f),
+                cornerRadius = CornerRadius(8.dp.toPx())
+            )
+            // Catwalk stem
+            drawRect(
+                color = VibrantOrange,
+                topLeft = Offset(w * 0.46f, h * 0.18f),
+                size = Size(w * 0.08f, h * 0.22f)
+            )
+            // B-Stage
+            drawCircle(
+                color = VibrantOrange,
+                radius = minOf(w, h) * 0.06f,
+                center = Offset(w * 0.5f, h * 0.42f)
+            )
+            val measured = textMeasurer.measure("PANGGUNG + CATWALK", style = labelStyle)
+            drawText(
+                textLayoutResult = measured,
+                topLeft = Offset(w * 0.5f - measured.size.width / 2f, h * 0.105f)
+            )
+        }
+        StageConfig.MULTI_STAGE -> {
+            drawRoundRect(
+                color = VibrantOrange,
+                topLeft = Offset(w * 0.14f, h * 0.10f),
+                size = Size(w * 0.30f, h * 0.11f),
+                cornerRadius = CornerRadius(8.dp.toPx())
+            )
+            drawRoundRect(
+                color = VibrantOrange.copy(alpha = 0.85f),
+                topLeft = Offset(w * 0.56f, h * 0.10f),
+                size = Size(w * 0.30f, h * 0.11f),
+                cornerRadius = CornerRadius(8.dp.toPx())
+            )
+            val m1 = textMeasurer.measure("STAGE A", style = labelStyle)
+            val m2 = textMeasurer.measure("STAGE B", style = labelStyle)
+            drawText(m1, topLeft = Offset(w * 0.29f - m1.size.width / 2f, h * 0.125f))
+            drawText(m2, topLeft = Offset(w * 0.71f - m2.size.width / 2f, h * 0.125f))
+        }
+        else -> {
+            drawRoundRect(
+                color = VibrantOrange,
+                topLeft = Offset(w * 0.28f, h * 0.08f),
+                size = Size(w * 0.44f, h * 0.12f),
+                cornerRadius = CornerRadius(10.dp.toPx())
+            )
+            val measured = textMeasurer.measure("PANGGUNG", style = labelStyle)
+            drawText(
+                textLayoutResult = measured,
+                topLeft = Offset(w * 0.5f - measured.size.width / 2f, h * 0.115f)
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawZoneBlock(
+    cat: TicketCategory,
+    isSelected: Boolean,
+    w: Float,
+    h: Float,
+    textMeasurer: TextMeasurer
+) {
+    val left = cat.zoneNormX * w
+    val top = cat.zoneNormY * h
+    val zw = cat.zoneNormW * w
+    val zh = cat.zoneNormH * h
+
+    val fillColor = when {
+        cat.isSoldOut -> SoldOutDark.copy(alpha = 0.88f)
+        isSelected -> VibrantOrange
+        else -> LightTeal.copy(alpha = 0.86f)
+    }
+    val borderColor = when {
+        isSelected -> CreamBackground
+        cat.isRestrictedView -> RestrictedViewAmber
+        cat.isWheelchairAccessible -> WheelchairBlue
+        else -> DeepTeal
+    }
+
+    drawRoundRect(
+        color = fillColor,
+        topLeft = Offset(left, top),
+        size = Size(zw, zh),
+        cornerRadius = CornerRadius(12.dp.toPx())
+    )
+    drawRoundRect(
+        color = borderColor,
+        topLeft = Offset(left, top),
+        size = Size(zw, zh),
+        cornerRadius = CornerRadius(12.dp.toPx()),
+        style = Stroke(width = if (isSelected) 2.5.dp.toPx() else 1.5.dp.toPx())
+    )
+
+    val prefix = when {
+        cat.isSoldOut -> "✕ "
+        isSelected -> "✓ "
+        else -> ""
+    }
+    val label = "$prefix${cat.name}"
+    val labelColor = if (cat.isSoldOut || isSelected) Color.White else CharcoalText
+    val measured = textMeasurer.measure(
+        text = label,
+        style = TextStyle(
+            fontFamily = PlusJakartaSansFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 10.sp,
+            color = labelColor
+        )
+    )
+    val textX = left + (zw - measured.size.width).coerceAtLeast(8f) / 2f
+    val textY = top + (zh - measured.size.height).coerceAtLeast(4f) / 2f
+    drawText(measured, topLeft = Offset(textX, textY))
+}
+
+/**
+ * Peta kursi bernomor interaktif untuk KT 08 Pilih Kursi VIP (contoh: B-12, B-13).
+ */
+@Composable
+fun VipSeatMapCanvas(
+    seats: List<SeatItem>,
+    selectedSeatIds: Set<String>,
+    stageConfig: StageConfig,
+    onToggleSeat: (SeatItem) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var scale by remember { mutableFloatStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    val textMeasurer = rememberTextMeasurer()
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = DeepTealDark,
+            border = BorderStroke(1.5.dp, DeepTeal),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(260.dp)
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(20.dp))
+                        .pointerInput(seats, scale, offset) {
+                            detectTransformGestures { _, pan, zoom, _ ->
+                                val newScale = (scale * zoom).coerceIn(1f, 2.8f)
+                                val maxPanX = (size.width * (newScale - 1f)) / 2f + 40f
+                                val maxPanY = (size.height * (newScale - 1f)) / 2f + 40f
+                                val newOffset = if (newScale <= 1.02f) {
+                                    Offset.Zero
+                                } else {
+                                    Offset(
+                                        x = (offset.x + pan.x).coerceIn(-maxPanX, maxPanX),
+                                        y = (offset.y + pan.y).coerceIn(-maxPanY, maxPanY)
+                                    )
+                                }
+                                scale = newScale
+                                offset = newOffset
+                            }
+                        }
+                        .pointerInput(seats, scale, offset) {
+                            detectTapGestures { tap ->
+                                val w = size.width.toFloat().coerceAtLeast(1f)
+                                val h = size.height.toFloat().coerceAtLeast(1f)
+                                val cx = w / 2f
+                                val cy = h / 2f
+                                val localX = (tap.x - cx - offset.x) / scale + cx
+                                val localY = (tap.y - cy - offset.y) / scale + cy
+                                val normX = localX / w
+                                val normY = localY / h
+
+                                val hitSeat = seats.minByOrNull { s ->
+                                    val dx = s.normalizedX - normX
+                                    val dy = s.normalizedY - normY
+                                    dx * dx + dy * dy
+                                }
+                                if (hitSeat != null) {
+                                    val dx = (hitSeat.normalizedX - normX) * w
+                                    val dy = (hitSeat.normalizedY - normY) * h
+                                    if (dx * dx + dy * dy <= 24.dp.toPx() * 24.dp.toPx()) {
+                                        onToggleSeat(hitSeat)
+                                    }
+                                }
+                            }
+                        }
+                ) {
+                    val w = size.width
+                    val h = size.height
+                    withTransform({
+                        translate(left = offset.x, top = offset.y)
+                        scale(scaleX = scale, scaleY = scale, pivot = Offset(w / 2f, h / 2f))
+                    }) {
+                        // Stage orientation banner at top
+                        drawRoundRect(
+                            color = VibrantOrange,
+                            topLeft = Offset(w * 0.25f, h * 0.06f),
+                            size = Size(w * 0.50f, h * 0.09f),
+                            cornerRadius = CornerRadius(8.dp.toPx())
+                        )
+                        val stageTitle = if (stageConfig == StageConfig.STAGE_360) "ARAH PANGGUNG 360°" else "ARAH PANGGUNG"
+                        val measuredStage = textMeasurer.measure(
+                            stageTitle,
+                            style = TextStyle(
+                                fontFamily = PlusJakartaSansFontFamily,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 9.sp,
+                                color = Color.White
+                            )
+                        )
+                        drawText(
+                            measuredStage,
+                            topLeft = Offset(w * 0.5f - measuredStage.size.width / 2f, h * 0.075f)
+                        )
+
+                        // Row labels
+                        val distinctRows = seats.groupBy { it.row }
+                        distinctRows.forEach { (rowLabel, rowSeats) ->
+                            val y = (rowSeats.firstOrNull()?.normalizedY ?: 0.5f) * h
+                            val rm = textMeasurer.measure(
+                                rowLabel,
+                                style = TextStyle(
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.sp,
+                                    color = LightTeal
+                                )
+                            )
+                            drawText(rm, topLeft = Offset(w * 0.02f, y - rm.size.height / 2f))
+                        }
+
+                        // Individual seats
+                        val seatRadius = 9.dp.toPx()
+                        seats.forEach { seat ->
+                            val center = Offset(seat.normalizedX * w, seat.normalizedY * h)
+                            val isSelected = seat.id in selectedSeatIds
+                            val fill = when {
+                                seat.isSold -> SoldOutDark
+                                isSelected -> VibrantOrange
+                                seat.isWheelchairAccessible -> WheelchairBlue
+                                else -> LightTeal
+                            }
+                            drawCircle(color = fill, radius = seatRadius, center = center)
+                            if (isSelected) {
+                                drawCircle(
+                                    color = CreamBackground,
+                                    radius = seatRadius + 2.dp.toPx(),
+                                    center = center,
+                                    style = Stroke(width = 2.dp.toPx())
+                                )
+                            } else if (seat.isRestrictedView) {
+                                drawCircle(
+                                    color = RestrictedViewAmber,
+                                    radius = seatRadius + 1.5.dp.toPx(),
+                                    center = center,
+                                    style = Stroke(width = 1.5.dp.toPx())
+                                )
+                            }
+
+                            val symbol = when {
+                                seat.isSold -> "✕"
+                                isSelected -> "✓"
+                                seat.isWheelchairAccessible -> "♿"
+                                else -> seat.number.toString()
+                            }
+                            val sm = textMeasurer.measure(
+                                symbol,
+                                style = TextStyle(
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 8.sp,
+                                    color = if (seat.isSold || isSelected || seat.isWheelchairAccessible) Color.White else CharcoalText
+                                )
+                            )
+                            drawText(sm, topLeft = Offset(center.x - sm.size.width / 2f, center.y - sm.size.height / 2f))
+                        }
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = DeepTeal.copy(alpha = 0.9f),
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(10.dp)
+                ) {
+                    Text(
+                        text = "Zoom & ketuk kursi • Tersinkron dengan daftar di bawah",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CreamBackground,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+
+                if (scale > 1.05f || offset != Offset.Zero) {
+                    Surface(
+                        shape = CircleShape,
+                        color = VibrantOrange,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(10.dp)
+                            .size(30.dp)
+                            .pointerInput(Unit) {
+                                detectTapGestures {
+                                    scale = 1f
+                                    offset = Offset.Zero
+                                }
+                            }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.CenterFocusStrong,
+                                contentDescription = "Reset Zoom",
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        FloorPlanLegendRow(showSeatItems = true)
+    }
+}
