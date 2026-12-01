@@ -4,6 +4,7 @@ import com.padunada.app.model.Band
 import com.padunada.app.model.BuyerReport
 import com.padunada.app.model.Concert
 import com.padunada.app.model.TicketOrder
+import com.padunada.app.model.UserAccount
 import com.padunada.app.model.UserRole
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -24,7 +25,11 @@ data class PadunadaSnapshot(
     /** Versi data contoh saat snapshot ditulis; 0 = snapshot versi awal (sebelum ada pelacakan). */
     val seedVersion: Int = 0,
     /** Konser yang berubah di perangkat ini sehingga tidak diganti data contoh versi baru. */
-    val modifiedConcertIds: List<String> = emptyList()
+    val modifiedConcertIds: List<String> = emptyList(),
+    /** Akun di perangkat (kosong pada snapshot lama: akun demo dipakai). */
+    val accounts: List<UserAccount> = emptyList(),
+    /** Akun yang sedang masuk; null = tampilkan halaman masuk. */
+    val sessionAccountId: String? = null
 ) {
     companion object {
         /** Naikkan bila struktur berubah tidak kompatibel; snapshot lama lalu diabaikan (kembali ke seed). */

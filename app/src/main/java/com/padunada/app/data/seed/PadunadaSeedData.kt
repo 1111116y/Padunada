@@ -16,6 +16,9 @@ import com.padunada.app.model.TicketCategory
 import com.padunada.app.model.TicketOrder
 import com.padunada.app.model.TicketUnitType
 import com.padunada.app.model.VenueFamily
+import com.padunada.app.model.AuthProvider
+import com.padunada.app.model.UserAccount
+import com.padunada.app.model.UserRole
 
 object PadunadaSeedData {
     /**
@@ -23,6 +26,40 @@ object PadunadaSeedData {
      * tersimpan ikut menerima koreksi untuk konser yang belum diubah di perangkat itu.
      */
     const val SEED_VERSION = 1
+
+    // ---- Akun demo (kredensial uji, hanya untuk simulasi) ----
+    const val DEMO_AUDIENCE_ID = "acc-demo-raka"
+    const val DEMO_ADMIN_ID = "acc-demo-dina"
+    const val DEMO_AUDIENCE_EMAIL = "raka@padunada.test"
+    const val DEMO_AUDIENCE_PASSWORD = "penonton123"
+    const val DEMO_ADMIN_EMAIL = "admin@padunada.test"
+    const val DEMO_ADMIN_PASSWORD = "admin12345"
+
+    /**
+     * Dua akun demo. Hash PBKDF2 (60.000 iterasi, salt tetap) sudah dihitung sebelumnya agar aplikasi tidak
+     * menghitungnya di thread utama saat dibuka. Pesanan contoh "Raka Pratama" milik akun penonton.
+     */
+    val demoAccounts: List<UserAccount> = listOf(
+        UserAccount(
+            id = DEMO_AUDIENCE_ID,
+            name = UserRole.AUDIENCE.displayName,
+            email = DEMO_AUDIENCE_EMAIL,
+            phone = "+6281200000001",
+            passwordSalt = "5a1d2b7c9e0f4a3b8c6d1e2f3a4b5c6d",
+            passwordHash = "a92c41ae3f1b3072ecbec6c5cc9b8ab1ffad245a5ca77857eb22b1634c560bc6",
+            provider = AuthProvider.EMAIL,
+            role = UserRole.AUDIENCE
+        ),
+        UserAccount(
+            id = DEMO_ADMIN_ID,
+            name = UserRole.ADMIN.displayName,
+            email = DEMO_ADMIN_EMAIL,
+            passwordSalt = "9f8e7d6c5b4a39281706f5e4d3c2b1a0",
+            passwordHash = "16137c276b667cf4eb3b68ebbff74f3b5ec80cf45a16bb699847625b49e4d8fb",
+            provider = AuthProvider.EMAIL,
+            role = UserRole.ADMIN
+        )
+    )
 
 
     /** Kolom yang tidak dicantumkan panduan sumber (lampiran md memakai tanda "—"). */

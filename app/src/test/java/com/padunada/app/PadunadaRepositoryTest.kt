@@ -254,8 +254,11 @@ class PadunadaRepositoryTest {
         assertFalse(next.orderCode == order.orderCode)
 
         second.resetDemoData()
-        assertNull(store.stored)
         assertTrue(second.orders.value.none { it.orderCode == order.orderCode })
+        // Reset menghapus data demo (juga setelah dibuka ulang), tetapi akun dan sesi tetap disimpan.
+        val third = PadunadaRepository(store)
+        assertTrue(third.orders.value.none { it.orderCode == order.orderCode })
+        assertTrue(third.accounts.value.isNotEmpty())
     }
 
     @Test

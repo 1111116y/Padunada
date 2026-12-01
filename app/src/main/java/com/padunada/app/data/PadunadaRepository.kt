@@ -15,6 +15,8 @@ import com.padunada.app.model.TicketAvailabilityStatus
 import com.padunada.app.model.TicketCategory
 import com.padunada.app.model.TicketOrder
 import com.padunada.app.model.TicketUnitType
+import com.padunada.app.model.AuthProvider
+import com.padunada.app.model.UserAccount
 import com.padunada.app.model.UserRole
 import com.padunada.app.model.VenueFamily
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,6 +59,18 @@ class PadunadaRepository(
     private val _reports = MutableStateFlow(PadunadaSeedData.initialReports)
     val reports: StateFlow<List<BuyerReport>> = _reports.asStateFlow()
 
+    // ---- Akun & sesi ----
+    private val _accounts = MutableStateFlow<List<UserAccount>>(emptyList())
+    val accounts: StateFlow<List<UserAccount>> = _accounts.asStateFlow()
+
+    private val _currentAccount = MutableStateFlow<UserAccount?>(null)
+    /** Akun yang sedang masuk; null = belum masuk (tampilkan halaman masuk). */
+    val currentAccount: StateFlow<UserAccount?> = _currentAccount.asStateFlow()
+
+    private val _otp = MutableStateFlow<OtpChallenge?>(null)
+    /** Kode OTP yang sedang berlaku (SMS simulasi). Tidak disimpan ke disk. */
+    val otp: StateFlow<OtpChallenge?> = _otp.asStateFlow()
+
     private val _activeDraft = MutableStateFlow<OrderDraft?>(null)
     val activeDraft: StateFlow<OrderDraft?> = _activeDraft.asStateFlow()
 
@@ -89,9 +103,12 @@ class PadunadaRepository(
             _reports.value = snapshot.reports
             orderCounter = snapshot.orderCounter
             reportCounter = snapshot.reportCounter
+            _accounts.value = withDemoAccounts(snapshot.accounts)
+            _currentAccount.value = snapshot.sessionAccountId?.let { id -> _accounts.value.find { it.id == id } }
             _ready.value = true
             if (seedChanged) persist()
         } else {
+            _accounts.value = withDemoAccounts(emptyList())
             _ready.value = true
         }
         // Tenggat yang lewat selama aplikasi tertutup langsung diproses saat dibuka.
@@ -155,13 +172,238 @@ class PadunadaRepository(
                 orderCounter = orderCounter,
                 reportCounter = reportCounter,
                 seedVersion = PadunadaSeedData.SEED_VERSION,
-                modifiedConcertIds = modifiedConcertIds.toList()
+                modifiedConcertIds = modifiedConcertIds.toList(),
+                accounts = _accounts.value,
+                sessionAccountId = _currentAccount.value?.id
             )
         )
     }
 
+    // ============================== Akun & masuk ==============================
+
+    private fun withDemoAccounts(saved: List<UserAccount>): List<UserAccount> {
+        val ids = saved.map { it.id }.toSet()
+        return PadunadaSeedData.demoAccounts.filter { it.id !in ids } + saved
+    }
+
+    /** Pemilik laporan: akun pelapor, atau akun penonton demo untuk laporan contoh atas nama Raka. */
+    fun ownerOf(report: BuyerReport): String? =
+        report.buyerAccountId ?: if (report.buyerName == UserRole.AUDIENCE.displayName) PadunadaSeedData.DEMO_AUDIENCE_ID else null
+
+    /** Pemilik pesanan: akun pemesan, atau akun penonton demo untuk pesanan contoh atas nama Raka. */
+    fun ownerOf(order: TicketOrder): String? =
+        order.buyerAccountId ?: if (order.buyerName == UserRole.AUDIENCE.displayName) PadunadaSeedData.DEMO_AUDIENCE_ID else null
+
+    /** Pesanan/laporan boleh dilihat pemiliknya, atau akun Admin yang sedang memakai peran Admin. */
+    fun canView(order: TicketOrder): Boolean = isActingAdmin() || ownerOf(order).let { it != null && it == _currentAccount.value?.id }
+
+    fun canView(report: BuyerReport): Boolean = isActingAdmin() || ownerOf(report).let { it != null && it == _currentAccount.value?.id }
+
+    private fun isActingAdmin() = _currentRole.value == UserRole.ADMIN && canUseAdmin()
+
+    /**
+     * Pesanan & laporan yang dibuat di perangkat ini sebelum ada fitur masuk tidak punya pemilik akun.
+     * Diserahkan ke akun pertama yang masuk setelah pembaruan, supaya tiket lama tidak "hilang".
+     */
+    private fun claimLegacyItems(account: UserAccount) {
+        val seedOrderCodes = PadunadaSeedData.initialOrders.map { it.orderCode }.toSet()
+        val seedReportIds = PadunadaSeedData.initialReports.map { it.reportId }.toSet()
+        val legacyOrders = _orders.value.any { it.buyerAccountId == null && it.orderCode !in seedOrderCodes }
+        val legacyReports = _reports.value.any { it.buyerAccountId == null && it.reportId !in seedReportIds }
+        if (legacyOrders) _orders.update { list ->
+            list.map { if (it.buyerAccountId == null && it.orderCode !in seedOrderCodes) it.copy(buyerAccountId = account.id, buyerName = account.name) else it }
+        }
+        if (legacyReports) _reports.update { list ->
+            list.map { if (it.buyerAccountId == null && it.reportId !in seedReportIds) it.copy(buyerAccountId = account.id, buyerName = account.name) else it }
+        }
+    }
+
+    private fun signIn(account: UserAccount, isNew: Boolean): AuthResult {
+        if (account.role != UserRole.ADMIN) claimLegacyItems(account)
+        _currentAccount.value = account
+        _currentRole.value = account.role
+        _otp.value = null
+        persist()
+        return AuthResult.Success(account, isNew)
+    }
+
+    /** Validasi data daftar; null = valid. Tidak mengubah state. */
+    fun validateRegistration(name: String, email: String, password: String): String? {
+        val mail = AuthRules.normalizeEmail(email)
+        return when {
+            name.trim().length < 2 -> "Isi nama lengkap Anda."
+            !AuthRules.isValidEmail(mail) -> "Format email belum benar."
+            else -> AuthRules.passwordProblem(password)
+                ?: if (_accounts.value.any { it.email == mail }) "Email ini sudah terdaftar. Silakan masuk." else null
+        }
+    }
+
+    /** Buat akun email dari hash yang sudah dihitung (di thread latar), lalu masuk. Panggil di thread utama. */
+    fun createEmailAccount(name: String, email: String, salt: String, hash: String): AuthResult {
+        val mail = AuthRules.normalizeEmail(email)
+        if (_accounts.value.any { it.email == mail }) return AuthResult.Failure("Email ini sudah terdaftar. Silakan masuk.")
+        val account = UserAccount(
+            id = AuthRules.newAccountId(AuthProvider.EMAIL),
+            name = name.trim(),
+            email = mail,
+            passwordSalt = salt,
+            passwordHash = hash,
+            provider = AuthProvider.EMAIL,
+            createdAtMillis = clock()
+        )
+        _accounts.update { it + account }
+        return signIn(account, isNew = true)
+    }
+
+    fun registerWithEmail(name: String, email: String, password: String): AuthResult {
+        validateRegistration(name, email, password)?.let { return AuthResult.Failure(it) }
+        val salt = PasswordHasher.newSalt()
+        return createEmailAccount(name, email, salt, PasswordHasher.hash(password, salt))
+    }
+
+    /**
+     * Cek email + kata sandi TANPA mengubah state (aman di thread latar). Success berisi akun yang cocok;
+     * panggil [completeSignIn] di thread utama untuk benar-benar masuk.
+     */
+    fun checkEmailCredentials(email: String, password: String): AuthResult {
+        val mail = AuthRules.normalizeEmail(email)
+        val account = _accounts.value.find { it.email == mail }
+        val salt = account?.passwordSalt
+        val hash = account?.passwordHash
+        // Sandi salah dan email tak terdaftar memakai pesan yang sama. Pengecualian sengaja: akun Google/HP tanpa
+        // sandi diberi petunjuk cara masuk (membuka bahwa email itu terdaftar; dipilih demi kemudahan pengguna).
+        if (account == null || salt == null || hash == null || !PasswordHasher.verify(password, salt, hash)) {
+            return AuthResult.Failure(
+                if (account != null && hash == null) "Akun ini dibuat lewat ${account.provider.label}. Masuk dengan ${account.provider.label}."
+                else "Email atau kata sandi salah."
+            )
+        }
+        return AuthResult.Success(account, isNewAccount = false)
+    }
+
+    /** Masuk ke akun yang sudah diverifikasi [checkEmailCredentials]. Panggil di thread utama. */
+    fun completeSignIn(account: UserAccount): AuthResult {
+        val current = _accounts.value.find { it.id == account.id } ?: return AuthResult.Failure("Akun tidak ditemukan.")
+        return signIn(current, isNew = false)
+    }
+
+    fun loginWithEmail(email: String, password: String): AuthResult =
+        when (val r = checkEmailCredentials(email, password)) {
+            is AuthResult.Success -> completeSignIn(r.account)
+            is AuthResult.Failure -> r
+        }
+
+    /** Kirim (simulasi) kode OTP ke nomor HP. */
+    fun requestPhoneOtp(phone: String): AuthResult? {
+        val e164 = AuthRules.normalizePhone(phone) ?: return AuthResult.Failure("Nomor HP belum benar. Contoh: 0812 3456 7890.")
+        val now = clock()
+        val current = _otp.value
+        if (current != null && current.phone == e164 && now < current.resendAvailableAtMillis) {
+            val wait = (current.resendAvailableAtMillis - now + 999) / 1000
+            return AuthResult.Failure("Tunggu $wait detik sebelum meminta kode baru.")
+        }
+        _otp.value = OtpChallenge(
+            phone = e164,
+            code = AuthRules.newOtp(),
+            expiresAtMillis = now + AuthRules.OTP_VALID_MILLIS,
+            resendAvailableAtMillis = now + AuthRules.OTP_RESEND_MILLIS,
+            attemptsLeft = AuthRules.OTP_MAX_ATTEMPTS
+        )
+        return null
+    }
+
+    /** Apakah nomor ini sudah punya akun (untuk menanyakan nama hanya saat daftar). */
+    fun hasPhoneAccount(phone: String): Boolean {
+        val e164 = AuthRules.normalizePhone(phone) ?: return false
+        return _accounts.value.any { it.phone == e164 }
+    }
+
+    fun verifyPhoneOtp(phone: String, code: String, nameIfNew: String): AuthResult {
+        val e164 = AuthRules.normalizePhone(phone) ?: return AuthResult.Failure("Nomor HP belum benar.")
+        val challenge = _otp.value
+        if (challenge == null || challenge.phone != e164) return AuthResult.Failure("Minta kode verifikasi terlebih dahulu.")
+        if (clock() > challenge.expiresAtMillis) {
+            _otp.value = null
+            return AuthResult.Failure("Kode sudah kedaluwarsa. Minta kode baru.")
+        }
+        if (code.trim() != challenge.code) {
+            val left = challenge.attemptsLeft - 1
+            _otp.value = if (left <= 0) null else challenge.copy(attemptsLeft = left)
+            return AuthResult.Failure(if (left <= 0) "Terlalu banyak percobaan. Minta kode baru." else "Kode salah. Sisa $left percobaan.")
+        }
+        val existing = _accounts.value.find { it.phone == e164 }
+        if (existing != null) {
+            // Kode OTP masih simulasi (tampil di aplikasi), jadi akun Admin wajib masuk dengan email + kata sandi.
+            if (existing.role == UserRole.ADMIN) {
+                _otp.value = null
+                return AuthResult.Failure("Akun Admin hanya bisa masuk dengan email dan kata sandi.")
+            }
+            return signIn(existing, isNew = false)
+        }
+        val cleanName = nameIfNew.trim()
+        if (cleanName.length < 2) return AuthResult.Failure("Isi nama Anda untuk membuat akun baru.")
+        val account = UserAccount(
+            id = AuthRules.newAccountId(AuthProvider.PHONE),
+            name = cleanName,
+            phone = e164,
+            provider = AuthProvider.PHONE,
+            createdAtMillis = clock()
+        )
+        _accounts.update { it + account }
+        return signIn(account, isNew = true)
+    }
+
+    /**
+     * Masuk dengan Google. [verified] = identitas dari ID token Google (Credential Manager); false = dari
+     * pemilih akun Google di perangkat. Akun email yang sama dihubungkan, bukan digandakan.
+     */
+    fun loginWithGoogle(email: String, displayName: String?, verified: Boolean): AuthResult {
+        val mail = AuthRules.normalizeEmail(email)
+        if (!AuthRules.isValidEmail(mail)) return AuthResult.Failure("Akun Google tidak memiliki email yang valid.")
+        val existing = _accounts.value.find { it.email == mail }
+        if (existing != null) {
+            // Admin selalu masuk dengan email + kata sandi (sama seperti aturan OTP).
+            if (existing.role == UserRole.ADMIN) {
+                return AuthResult.Failure("Akun Admin hanya bisa masuk dengan email dan kata sandi.")
+            }
+            // Pemilih akun perangkat tidak membuktikan identitas (tanpa token): jangan ambil alih akun ber-kata sandi.
+            if (!verified && existing.passwordHash != null) {
+                return AuthResult.Failure("Email ini terdaftar dengan kata sandi. Masuk dengan email dan kata sandi.")
+            }
+            val linked = if (verified && !existing.googleVerified) existing.copy(googleVerified = true) else existing
+            if (linked != existing) _accounts.update { list -> list.map { if (it.id == linked.id) linked else it } }
+            return signIn(linked, isNew = false)
+        }
+        val account = UserAccount(
+            id = AuthRules.newAccountId(AuthProvider.GOOGLE),
+            name = displayName?.trim()?.takeIf { it.isNotEmpty() } ?: AuthRules.nameFromEmail(mail),
+            email = mail,
+            provider = AuthProvider.GOOGLE,
+            createdAtMillis = clock(),
+            googleVerified = verified
+        )
+        _accounts.update { it + account }
+        return signIn(account, isNew = true)
+    }
+
+    /** Masuk cepat ke akun demo (untuk uji skenario). */
+    fun loginDemo(accountId: String): AuthResult {
+        val account = _accounts.value.find { it.id == accountId } ?: return AuthResult.Failure("Akun demo tidak ditemukan.")
+        return signIn(account, isNew = false)
+    }
+
+    fun logout() {
+        _currentAccount.value = null
+        _currentRole.value = UserRole.AUDIENCE
+        _otp.value = null
+        _activeDraft.value = null
+        persist()
+    }
+
     /** Kembalikan semua data ke data contoh awal dan hapus data tersimpan. */
     fun resetDemoData() {
+        // Menghapus pesanan & laporan semua akun di perangkat: hanya Admin (atau tanpa sesi, mis. tes).
+        if (!canUseAdmin()) return
         _currentRole.value = UserRole.AUDIENCE
         _concerts.value = PadunadaSeedData.concerts
         _bands.value = PadunadaSeedData.bands
@@ -172,6 +414,9 @@ class PadunadaRepository(
         reportCounter = 3
         modifiedConcertIds.clear()
         store?.clear()
+        // Akun dan sesi bukan data demo: tetap ada setelah reset.
+        _currentAccount.value?.let { _currentRole.value = it.role }
+        persist()
     }
 
     /**
@@ -262,7 +507,12 @@ class PadunadaRepository(
         return sdf.format(Date())
     }
 
+    /** Akun yang boleh memakai peran Admin: akun ber-peran ADMIN (tanpa sesi = mode uji lama). */
+    fun canUseAdmin(): Boolean = _currentAccount.value?.let { it.role == UserRole.ADMIN } ?: true
+
     fun switchRole(role: UserRole) {
+        // Penonton tidak boleh menaikkan dirinya menjadi Admin.
+        if (role == UserRole.ADMIN && !canUseAdmin()) return
         _currentRole.value = role
         persist()
     }
@@ -407,7 +657,8 @@ class PadunadaRepository(
             } else {
                 "Pesanan Simulasi • ${concert.venueTypeLabel}"
             },
-            buyerName = UserRole.AUDIENCE.displayName,
+            buyerName = _currentAccount.value?.name ?: UserRole.AUDIENCE.displayName,
+            buyerAccountId = _currentAccount.value?.id,
             paymentMethod = paymentMethod,
             // Kursi/kuota ditahan sekarang; e-tiket terbit setelah admin memvalidasi pembayaran.
             paymentStatus = PaymentStatus.AWAITING_PAYMENT,
@@ -469,7 +720,8 @@ class PadunadaRepository(
             reportId = reportId,
             orderCode = orderCode,
             concertTitle = order?.concertTitle ?: "Pesanan Simulasi",
-            buyerName = UserRole.AUDIENCE.displayName,
+            buyerName = _currentAccount.value?.name ?: UserRole.AUDIENCE.displayName,
+            buyerAccountId = _currentAccount.value?.id,
             category = category,
             subject = subject.trim(),
             description = description.trim(),

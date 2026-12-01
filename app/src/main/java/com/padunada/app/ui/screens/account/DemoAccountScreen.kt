@@ -75,6 +75,8 @@ fun DemoAccountScreen(
     onOpenAdminConcerts: () -> Unit
 ) {
     val currentRole by viewModel.currentRole.collectAsState()
+    val account by viewModel.currentAccount.collectAsState()
+    var confirmLogout by remember { mutableStateOf(false) }
     val concerts by viewModel.concerts.collectAsState()
     val orders by viewModel.orders.collectAsState()
     val reports by viewModel.reports.collectAsState()
@@ -95,7 +97,7 @@ fun DemoAccountScreen(
             .background(CreamBackground)
     ) {
         PadunadaTopBar(
-            title = "Akun Demo & Peran",
+            title = "Akun & Peran",
             showBack = false,
             currentRole = currentRole,
             onOpenAccount = {}
@@ -106,6 +108,21 @@ fun DemoAccountScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            account?.let { acc ->
+                item {
+                    ProfileCard(
+                        name = acc.name,
+                        contact = acc.email ?: acc.phone?.let { com.padunada.app.data.AuthRules.formatPhone(it) } ?: "",
+                        providerLabel = when {
+                            acc.provider == com.padunada.app.model.AuthProvider.GOOGLE && acc.googleVerified -> "Google (terverifikasi)"
+                            acc.provider == com.padunada.app.model.AuthProvider.GOOGLE -> "Google (akun perangkat)"
+                            else -> acc.provider.label
+                        },
+                        onLogout = { confirmLogout = true }
+                    )
+                }
+            }
+
             item {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
@@ -137,7 +154,7 @@ fun DemoAccountScreen(
                     role = UserRole.AUDIENCE,
                     isActive = currentRole == UserRole.AUDIENCE,
                     icon = Icons.Rounded.Person,
-                    statText = "${myOrders.size} Pesanan • ${myOrders.count { it.isTicketIssued }} E-Tiket • ${reports.size} Laporan",
+                    statText = "${myOrders.size} Pesanan • ${myOrders.count { it.isTicketIssued }} E-Tiket • ${viewModel.myReports(reports).size} Laporan",
                     description = "Jelajah konser, ikuti band, uji denah spasial & POV kursi, pesan simulasi, dan laporkan kendala.",
                     onSelect = {
                         viewModel.switchRole(UserRole.AUDIENCE)
@@ -146,7 +163,8 @@ fun DemoAccountScreen(
                 )
             }
 
-            item {
+            // Peran Admin hanya untuk akun ber-peran Admin.
+            if (viewModel.canUseAdmin()) item {
                 RoleCard(
                     role = UserRole.ADMIN,
                     isActive = currentRole == UserRole.ADMIN,
@@ -187,9 +205,13 @@ fun DemoAccountScreen(
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Buka Tiket Saya (PN-260002 • Sore di Jogja)", color = DeepTeal)
+                            Text(
+                                if (viewModel.isDemoAudience()) "Buka Tiket Saya (PN-260002 • Sore di Jogja)" else "Buka Tiket Saya",
+                                color = DeepTeal
+                            )
                         }
-                        OutlinedButton(
+                        // Laporan contoh LP-002 milik akun demo penonton: hanya untuk akun itu (atau Admin).
+                        if (viewModel.isDemoAudience() || viewModel.canUseAdmin()) OutlinedButton(
                             onClick = {
                                 viewModel.switchRole(UserRole.AUDIENCE)
                                 onOpenSampleReport()
@@ -199,7 +221,7 @@ fun DemoAccountScreen(
                         ) {
                             Text("Buka Status Laporan Pembeli (LP-002 / KT 14)", color = DeepTeal)
                         }
-                        Button(
+                        if (viewModel.canUseAdmin()) Button(
                             onClick = {
                                 viewModel.switchRole(UserRole.ADMIN)
                                 onOpenAdminConcerts()
@@ -210,7 +232,8 @@ fun DemoAccountScreen(
                         ) {
                             Text("Buka Panel Admin Update Jadwal", color = Color.White, fontWeight = FontWeight.Bold)
                         }
-                        OutlinedButton(
+                        // Reset menghapus pesanan semua akun di perangkat: khusus Admin.
+                        if (viewModel.canUseAdmin()) OutlinedButton(
                             onClick = { confirmReset = true },
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
@@ -221,6 +244,20 @@ fun DemoAccountScreen(
                 }
             }
         }
+    }
+    if (confirmLogout) {
+        AlertDialog(
+            onDismissRequest = { confirmLogout = false },
+            title = { Text("Keluar dari akun?") },
+            text = { Text("Pesanan dan e-tiket tetap tersimpan di akun ini dan muncul lagi saat Anda masuk kembali.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmLogout = false
+                    viewModel.logout()
+                }) { Text("Keluar") }
+            },
+            dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("Batal") } }
+        )
     }
     if (confirmReset) {
         AlertDialog(
@@ -307,6 +344,37 @@ private fun RoleCard(
                     color = Color.White,
                     fontWeight = FontWeight.Bold
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileCard(name: String, contact: String, providerLabel: String, onLogout: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = CardSurface,
+        border = BorderStroke(1.dp, SubtleOutline),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(16.dp)) {
+            Surface(shape = CircleShape, color = DeepTeal, modifier = Modifier.size(48.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        name.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() },
+                        color = VibrantOrange,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.titleMedium, color = DeepTeal)
+                Text(contact, style = MaterialTheme.typography.bodySmall, color = MutedSlate)
+                Text("Masuk lewat $providerLabel", style = MaterialTheme.typography.labelSmall, color = MutedSlate)
+            }
+            OutlinedButton(onClick = onLogout, shape = RoundedCornerShape(12.dp)) {
+                Text("Keluar", color = DeepTeal, fontWeight = FontWeight.Bold)
             }
         }
     }
