@@ -1,0 +1,65 @@
+{
+ "concertId": "admin-val-sim-ballroom",
+ "family": "BALLROOM_HOTEL",
+ "layoutHash": "fc843f2932442f1b",
+ "width": 1080,
+ "height": 2340,
+ "overview": {
+  "eye": {
+   "x": 21.757124,
+   "y": 48.35036,
+   "z": 34.68677
+  },
+  "target": {
+   "x": 0.0,
+   "y": 0.0,
+   "z": -0.79999995
+  },
+  "fov": 42.0
+ },
+ "stageFocus": {
+  "x": 0.0,
+  "y": 2.4,
+  "z": -9.360001
+ },
+ "photoWidth": 1080,
+ "photoHeight": 2340,
+ "zones": [
+  {
+   "id": "bhb-table",
+   "name": "Meja Bundar Gala",
+   "focus": {
+    "eye": {
+     "x": 3.862163984129618e-16,
+     "y": 28.180831909179688,
+     "z": 7.087392807006836
+    },
+    "target": {
+     "x": 0.0,
+     "y": 0.08,
+     "z": 0.78
+    },
+    "fov": 50.0
+   },
+   "pov": {
+    "eye": {
+     "x": 0.0,
+     "y": 1.73,
+     "z": 0.78
+    },
+    "target": {
+     "x": 0.0,
+     "y": 2.4,
+     "z": -9.360001
+    },
+    "fov": 62.0
+   },
+   "panoEye": {
+    "x": 0.0,
+    "y": 1.7300000190734863,
+    "z": 0.7799999713897705
+   },
+   "panoWidth": 4096
+  }
+ ]
+}

@@ -1,5 +1,8 @@
 package com.padunada.app.navigation
 
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.background
+import androidx.compose.material3.CircularProgressIndicator
 import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,8 +13,9 @@ import androidx.compose.material.icons.rounded.ConfirmationNumber
 import androidx.compose.material.icons.rounded.EditCalendar
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -21,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -35,6 +40,9 @@ import androidx.navigation.navArgument
 import com.padunada.app.model.UserRole
 import com.padunada.app.ui.screens.account.DemoAccountScreen
 import com.padunada.app.ui.screens.admin.AdminHandleReportScreen
+import com.padunada.app.ui.screens.admin.AdminPaymentDetailScreen
+import com.padunada.app.ui.screens.admin.AdminPaymentsScreen
+import com.padunada.app.ui.screens.admin.AdminTask
 import com.padunada.app.ui.screens.admin.AdminInboxScreen
 import com.padunada.app.ui.screens.admin.AdminManageConcertsScreen
 import com.padunada.app.ui.screens.admin.AdminValidateScheduleScreen
@@ -52,6 +60,7 @@ import com.padunada.app.ui.screens.audience.ReportIssueScreen
 import com.padunada.app.ui.screens.audience.SearchResultsScreen
 import com.padunada.app.ui.screens.audience.SelectTicketScreen
 import com.padunada.app.ui.screens.audience.SelectVipSeatScreen
+import com.padunada.app.ui.screens.audience.Venue3DScreen
 import com.padunada.app.ui.screens.audience.VenueLocationScreen
 import com.padunada.app.ui.theme.CardSurface
 import com.padunada.app.ui.theme.CreamBackground
@@ -70,7 +79,8 @@ object PadunadaRoutes {
     const val CONCERT_DETAIL = "concert/{concertId}"
     const val VENUE_LOCATION = "venue/{concertId}"
     const val SELECT_TICKET = "select-ticket/{concertId}?categoryId={categoryId}"
-    const val SELECT_VIP_SEATS = "select-seats/{concertId}/{categoryId}"
+    const val SELECT_VIP_SEATS = "select-seats/{concertId}/{categoryId}?seatId={seatId}"
+    const val VENUE_3D = "venue-3d/{concertId}?categoryId={categoryId}&seatId={seatId}&pov={pov}"
     const val ORDER_SUMMARY = "order-summary"
     const val ORDER_CONFIRMATION = "order-confirmation/{orderCode}"
     const val MY_TICKETS = "my-tickets"
@@ -82,6 +92,8 @@ object PadunadaRoutes {
     const val ADMIN_HANDLE_REPORT = "admin-handle-report/{reportId}"
     const val ADMIN_MANAGE_CONCERTS = "admin-manage-concerts"
     const val ADMIN_VALIDATE_SCHEDULE = "admin-validate-schedule?concertId={concertId}"
+    const val ADMIN_PAYMENTS = "admin-payments"
+    const val ADMIN_PAYMENT_DETAIL = "admin-payment/{orderCode}"
 
     fun bandProfile(bandId: String) = "band/${Uri.encode(bandId)}"
     fun concertDetail(concertId: String) = "concert/${Uri.encode(concertId)}"
@@ -89,13 +101,23 @@ object PadunadaRoutes {
     fun selectTicket(concertId: String, categoryId: String? = null) =
         if (categoryId.isNullOrBlank()) "select-ticket/${Uri.encode(concertId)}"
         else "select-ticket/${Uri.encode(concertId)}?categoryId=${Uri.encode(categoryId)}"
-    fun selectVipSeats(concertId: String, categoryId: String) =
-        "select-seats/${Uri.encode(concertId)}/${Uri.encode(categoryId)}"
+    fun selectVipSeats(concertId: String, categoryId: String, seatId: String? = null) =
+        "select-seats/${Uri.encode(concertId)}/${Uri.encode(categoryId)}" +
+            if (seatId.isNullOrBlank()) "" else "?seatId=${Uri.encode(seatId)}"
+    fun venue3d(concertId: String, categoryId: String? = null, seatId: String? = null, pov: Boolean = false): String {
+        val params = buildList {
+            if (!categoryId.isNullOrBlank()) add("categoryId=${Uri.encode(categoryId)}")
+            if (!seatId.isNullOrBlank()) add("seatId=${Uri.encode(seatId)}")
+            if (pov) add("pov=true")
+        }
+        return "venue-3d/${Uri.encode(concertId)}" + if (params.isEmpty()) "" else "?" + params.joinToString("&")
+    }
     fun orderConfirmation(orderCode: String) = "order-confirmation/${Uri.encode(orderCode)}"
     fun eTicketDetail(orderCode: String) = "e-ticket/${Uri.encode(orderCode)}"
     fun reportIssue(orderCode: String) = "report-issue/${Uri.encode(orderCode)}"
     fun buyerReportDetail(reportId: String) = "buyer-report/${Uri.encode(reportId)}"
     fun adminHandleReport(reportId: String) = "admin-handle-report/${Uri.encode(reportId)}"
+    fun adminPaymentDetail(orderCode: String) = "admin-payment/${Uri.encode(orderCode)}"
     fun adminValidateSchedule(concertId: String? = null) =
         if (concertId.isNullOrBlank()) "admin-validate-schedule"
         else "admin-validate-schedule?concertId=${Uri.encode(concertId)}"
@@ -109,8 +131,24 @@ private data class BottomNavItem(
 
 @Composable
 fun PadunadaAppNavHost(
-    viewModel: PadunadaViewModel = viewModel()
+    viewModel: PadunadaViewModel = viewModel(factory = PadunadaViewModel.Factory)
 ) {
+    val ready by viewModel.ready.collectAsState()
+    if (!ready) {
+        // Data tersimpan sedang dimuat di thread latar (biasanya sekejap).
+        Box(
+            modifier = Modifier.fillMaxSize().background(CreamBackground),
+            contentAlignment = Alignment.Center
+        ) {
+            CircularProgressIndicator(color = VibrantOrange)
+        }
+        return
+    }
+    PadunadaAppContent(viewModel)
+}
+
+@Composable
+private fun PadunadaAppContent(viewModel: PadunadaViewModel) {
     val navController = rememberNavController()
     val currentRole by viewModel.currentRole.collectAsState()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -123,11 +161,25 @@ fun PadunadaAppNavHost(
         BottomNavItem(PadunadaRoutes.DEMO_ACCOUNT, "Akun", Icons.Rounded.Person)
     )
 
+    // Tiga tugas admin: validasi pembayaran, update jadwal, layanan pelanggan.
     val adminBottomItems = listOf(
-        BottomNavItem(PadunadaRoutes.ADMIN_INBOX, "Laporan", Icons.Rounded.Inbox),
-        BottomNavItem(PadunadaRoutes.ADMIN_MANAGE_CONCERTS, "Kelola Konser", Icons.Rounded.EditCalendar),
-        BottomNavItem(PadunadaRoutes.DEMO_ACCOUNT, "Akun Demo", Icons.Rounded.AdminPanelSettings)
+        BottomNavItem(PadunadaRoutes.ADMIN_PAYMENTS, "Pembayaran", Icons.Rounded.Payments),
+        BottomNavItem(PadunadaRoutes.ADMIN_MANAGE_CONCERTS, "Jadwal", Icons.Rounded.EditCalendar),
+        BottomNavItem(PadunadaRoutes.ADMIN_INBOX, "Layanan", Icons.Rounded.SupportAgent),
+        BottomNavItem(PadunadaRoutes.DEMO_ACCOUNT, "Akun", Icons.Rounded.AdminPanelSettings)
     )
+    fun goToAdminTask(task: AdminTask) {
+        val route = when (task) {
+            AdminTask.PAYMENTS -> PadunadaRoutes.ADMIN_PAYMENTS
+            AdminTask.SCHEDULE -> PadunadaRoutes.ADMIN_MANAGE_CONCERTS
+            AdminTask.SERVICE -> PadunadaRoutes.ADMIN_INBOX
+        }
+        navController.navigate(route) {
+            popUpTo(PadunadaRoutes.ADMIN_PAYMENTS) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
 
     val activeBottomItems = if (currentRole == UserRole.ADMIN) adminBottomItems else audienceBottomItems
     val showBottomBar = currentRoute in activeBottomItems.map { it.route }
@@ -147,7 +199,9 @@ fun PadunadaAppNavHost(
                             onClick = {
                                 if (!selected) {
                                     navController.navigate(item.route) {
-                                        popUpTo(navController.graph.startDestinationId) {
+                                        // Akar tab peran aktif (Jelajah / Pembayaran), bukan start graf yang
+                                        // bisa berbeda peran setelah aplikasi dibuka ulang.
+                                        popUpTo(activeBottomItems.first().route) {
                                             saveState = true
                                         }
                                         launchSingleTop = true
@@ -185,9 +239,14 @@ fun PadunadaAppNavHost(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
+            // Peran tersimpan: admin dibuka di tab admin agar navigasi bawahnya tampil. Diingat sekali
+            // supaya pergantian peran berikutnya (lewat Akun Demo) tidak membangun ulang graf navigasi.
+            val startDestination = remember {
+                if (viewModel.currentRole.value == UserRole.ADMIN) PadunadaRoutes.ADMIN_PAYMENTS else PadunadaRoutes.EXPLORE
+            }
             NavHost(
                 navController = navController,
-                startDestination = PadunadaRoutes.EXPLORE
+                startDestination = startDestination
             ) {
                 // KT 01 Jelajah
                 composable(PadunadaRoutes.EXPLORE) {
@@ -282,7 +341,52 @@ fun PadunadaAppNavHost(
                         onOpenSelectTicket = {
                             navController.navigate(PadunadaRoutes.selectTicket(concertId))
                         },
+                        onOpen3D = { navController.navigate(PadunadaRoutes.venue3d(concertId)) },
                         onOpenAccount = { navController.navigate(PadunadaRoutes.DEMO_ACCOUNT) }
+                    )
+                }
+
+                // Denah 3D: Pilih zona → Pilih kursi → Pandangan dari kursi
+                composable(
+                    route = PadunadaRoutes.VENUE_3D,
+                    arguments = listOf(
+                        navArgument("concertId") { type = NavType.StringType },
+                        navArgument("categoryId") {
+                            type = NavType.StringType
+                            nullable = true
+                            defaultValue = null
+                        },
+                        navArgument("seatId") {
+                            type = NavType.StringType
+                            nullable = true
+                            defaultValue = null
+                        },
+                        navArgument("pov") {
+                            type = NavType.BoolType
+                            defaultValue = false
+                        }
+                    )
+                ) { entry ->
+                    val concertId = entry.arguments?.getString("concertId") ?: ""
+                    Venue3DScreen(
+                        concertId = concertId,
+                        initialCategoryId = entry.arguments?.getString("categoryId"),
+                        initialSeatId = entry.arguments?.getString("seatId"),
+                        startInPov = entry.arguments?.getBoolean("pov") ?: false,
+                        viewModel = viewModel,
+                        onBack = { navController.popBackStack() },
+                        onChooseTicket = { catId ->
+                            navController.navigate(PadunadaRoutes.selectTicket(concertId, catId)) {
+                                // Bila datang dari Pilih Tiket, ganti layar itu agar tidak dobel di riwayat.
+                                popUpTo(PadunadaRoutes.SELECT_TICKET) { inclusive = true }
+                            }
+                        },
+                        onChooseSeat = { catId, seatId ->
+                            navController.navigate(PadunadaRoutes.selectVipSeats(concertId, catId, seatId)) {
+                                // Ganti layar kursi lama (bila datang dari sana) agar kursi dari 3D ikut terpilih.
+                                popUpTo(PadunadaRoutes.SELECT_VIP_SEATS) { inclusive = true }
+                            }
+                        }
                     )
                 }
 
@@ -314,6 +418,9 @@ fun PadunadaAppNavHost(
                         onOpenVenueLocation = {
                             navController.navigate(PadunadaRoutes.venueLocation(concertId))
                         },
+                        onOpen3D = { catId, pov ->
+                            navController.navigate(PadunadaRoutes.venue3d(concertId, catId, pov = pov))
+                        },
                         onOpenAccount = { navController.navigate(PadunadaRoutes.DEMO_ACCOUNT) }
                     )
                 }
@@ -323,7 +430,12 @@ fun PadunadaAppNavHost(
                     route = PadunadaRoutes.SELECT_VIP_SEATS,
                     arguments = listOf(
                         navArgument("concertId") { type = NavType.StringType },
-                        navArgument("categoryId") { type = NavType.StringType }
+                        navArgument("categoryId") { type = NavType.StringType },
+                        navArgument("seatId") {
+                            type = NavType.StringType
+                            nullable = true
+                            defaultValue = null
+                        }
                     )
                 ) { entry ->
                     val concertId = entry.arguments?.getString("concertId") ?: ""
@@ -331,10 +443,17 @@ fun PadunadaAppNavHost(
                     SelectVipSeatScreen(
                         concertId = concertId,
                         categoryId = categoryId,
+                        initialSeatId = entry.arguments?.getString("seatId"),
                         viewModel = viewModel,
                         onBack = { navController.popBackStack() },
                         onProceedToSummary = {
                             navController.navigate(PadunadaRoutes.ORDER_SUMMARY)
+                        },
+                        onOpenSeat3D = { seatId ->
+                            // Tanpa kursi terpilih: buka langkah pilih kursi; dengan kursi: langsung pandangan dari kursi.
+                            navController.navigate(
+                                PadunadaRoutes.venue3d(concertId, categoryId, seatId, pov = seatId != null)
+                            )
                         },
                         onOpenAccount = { navController.navigate(PadunadaRoutes.DEMO_ACCOUNT) }
                     )
@@ -368,6 +487,11 @@ fun PadunadaAppNavHost(
                                 popUpTo(PadunadaRoutes.EXPLORE) { saveState = false }
                             }
                         },
+                        onOpenMyTickets = {
+                            navController.navigate(PadunadaRoutes.MY_TICKETS) {
+                                popUpTo(PadunadaRoutes.EXPLORE) { saveState = false }
+                            }
+                        },
                         onBackToExplore = {
                             navController.navigate(PadunadaRoutes.EXPLORE) {
                                 popUpTo(PadunadaRoutes.EXPLORE) { inclusive = true }
@@ -382,6 +506,9 @@ fun PadunadaAppNavHost(
                         viewModel = viewModel,
                         onOpenETicket = { orderCode ->
                             navController.navigate(PadunadaRoutes.eTicketDetail(orderCode))
+                        },
+                        onOpenPayment = { orderCode ->
+                            navController.navigate(PadunadaRoutes.orderConfirmation(orderCode))
                         },
                         onOpenBuyerReport = { reportId ->
                             navController.navigate(PadunadaRoutes.buyerReportDetail(reportId))
@@ -405,6 +532,7 @@ fun PadunadaAppNavHost(
                         orderCode = orderCode,
                         viewModel = viewModel,
                         onBack = { navController.popBackStack() },
+                        onOpenPayment = { navController.navigate(PadunadaRoutes.orderConfirmation(orderCode)) },
                         onReportIssue = {
                             navController.navigate(PadunadaRoutes.reportIssue(orderCode))
                         },
@@ -464,7 +592,7 @@ fun PadunadaAppNavHost(
                             }
                         },
                         onSwitchToAdmin = {
-                            navController.navigate(PadunadaRoutes.ADMIN_INBOX) {
+                            navController.navigate(PadunadaRoutes.ADMIN_PAYMENTS) {
                                 popUpTo(0) { inclusive = true }
                             }
                         },
@@ -481,9 +609,7 @@ fun PadunadaAppNavHost(
                         onOpenHandleReport = { reportId ->
                             navController.navigate(PadunadaRoutes.adminHandleReport(reportId))
                         },
-                        onOpenManageConcerts = {
-                            navController.navigate(PadunadaRoutes.ADMIN_MANAGE_CONCERTS)
-                        },
+                        onSelectTask = ::goToAdminTask,
                         onOpenAccount = { navController.navigate(PadunadaRoutes.DEMO_ACCOUNT) }
                     )
                 }
@@ -498,6 +624,7 @@ fun PadunadaAppNavHost(
                         reportId = reportId,
                         viewModel = viewModel,
                         onBack = { navController.popBackStack() },
+                        onOpenPayment = { code -> navController.navigate(PadunadaRoutes.adminPaymentDetail(code)) },
                         onOpenAccount = { navController.navigate(PadunadaRoutes.DEMO_ACCOUNT) }
                     )
                 }
@@ -512,6 +639,32 @@ fun PadunadaAppNavHost(
                         onEditConcert = { concertId ->
                             navController.navigate(PadunadaRoutes.adminValidateSchedule(concertId))
                         },
+                        onSelectTask = ::goToAdminTask,
+                        onOpenAccount = { navController.navigate(PadunadaRoutes.DEMO_ACCOUNT) }
+                    )
+                }
+
+                // Admin Validasi Pembayaran
+                composable(PadunadaRoutes.ADMIN_PAYMENTS) {
+                    AdminPaymentsScreen(
+                        viewModel = viewModel,
+                        onOpenPayment = { code -> navController.navigate(PadunadaRoutes.adminPaymentDetail(code)) },
+                        onSelectTask = ::goToAdminTask,
+                        onOpenAccount = { navController.navigate(PadunadaRoutes.DEMO_ACCOUNT) }
+                    )
+                }
+
+                // Admin Detail Pembayaran
+                composable(
+                    route = PadunadaRoutes.ADMIN_PAYMENT_DETAIL,
+                    arguments = listOf(navArgument("orderCode") { type = NavType.StringType })
+                ) { entry ->
+                    val orderCode = entry.arguments?.getString("orderCode") ?: ""
+                    AdminPaymentDetailScreen(
+                        orderCode = orderCode,
+                        viewModel = viewModel,
+                        onBack = { navController.popBackStack() },
+                        onOpenReport = { reportId -> navController.navigate(PadunadaRoutes.adminHandleReport(reportId)) },
                         onOpenAccount = { navController.navigate(PadunadaRoutes.DEMO_ACCOUNT) }
                     )
                 }

@@ -54,15 +54,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.padunada.app.model.BuyerReport
 import com.padunada.app.model.EditorialStatus
+import com.padunada.app.model.PaymentStatus
 import com.padunada.app.model.ReportStatus
 import com.padunada.app.model.StageConfig
 import com.padunada.app.model.TicketAvailabilityStatus
 import com.padunada.app.model.TicketCategory
+import com.padunada.app.model.TicketOrder
 import com.padunada.app.model.TicketUnitType
 import com.padunada.app.model.VenueFamily
 import com.padunada.app.ui.components.EditorialStatusBadge
 import com.padunada.app.ui.components.PadunadaTopBar
+import com.padunada.app.ui.components.PaymentStatusBadge
 import com.padunada.app.ui.components.ReportStatusBadge
 import com.padunada.app.ui.components.SemanticTagBadge
 import com.padunada.app.ui.components.formatRupiah
@@ -75,6 +79,7 @@ import com.padunada.app.ui.theme.MutedSlate
 import com.padunada.app.ui.theme.OrangeSoftTint
 import com.padunada.app.ui.theme.SoftBeige
 import com.padunada.app.ui.theme.StatusCancelledFg
+import com.padunada.app.ui.theme.StatusClarificationBg
 import com.padunada.app.ui.theme.StatusClarificationFg
 import com.padunada.app.ui.theme.StatusPostponedFg
 import com.padunada.app.ui.theme.StatusPublishedFg
@@ -91,7 +96,7 @@ import kotlinx.coroutines.launch
 fun AdminInboxScreen(
     viewModel: PadunadaViewModel,
     onOpenHandleReport: (String) -> Unit,
-    onOpenManageConcerts: () -> Unit,
+    onSelectTask: (AdminTask) -> Unit,
     onOpenAccount: () -> Unit
 ) {
     val currentRole by viewModel.currentRole.collectAsState()
@@ -106,7 +111,7 @@ fun AdminInboxScreen(
             .background(CreamBackground)
     ) {
         PadunadaTopBar(
-            title = "Kotak Laporan Admin",
+            title = "Layanan Pelanggan",
             showBack = false,
             currentRole = currentRole,
             onOpenAccount = onOpenAccount
@@ -117,40 +122,13 @@ fun AdminInboxScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item { AdminTaskHeader(viewModel, AdminTask.SERVICE, onSelectTask) }
             item {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = DeepTeal,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Panel Admin Padunada",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = CreamBackground
-                            )
-                            Text(
-                                text = "${reports.count { it.status == ReportStatus.WAITING }} menunggu • ${reports.size} total laporan",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = CreamBackground.copy(alpha = 0.85f)
-                            )
-                        }
-                        Button(
-                            onClick = onOpenManageConcerts,
-                            colors = ButtonDefaults.buttonColors(containerColor = VibrantOrange),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(Icons.Rounded.EditCalendar, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Kelola Konser", color = Color.White, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
+                Text(
+                    text = "Kotak laporan pembeli: cek nomor pesanan, balas, lalu perbarui status hingga selesai.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MutedSlate
+                )
             }
 
             item {
@@ -254,6 +232,7 @@ fun AdminHandleReportScreen(
     reportId: String,
     viewModel: PadunadaViewModel,
     onBack: () -> Unit,
+    onOpenPayment: (String) -> Unit,
     onOpenAccount: () -> Unit
 ) {
     val currentRole by viewModel.currentRole.collectAsState()
@@ -356,21 +335,36 @@ fun AdminHandleReportScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
-                            Text("Detail Pesanan Terkait (${linkedOrder.orderCode})", style = MaterialTheme.typography.titleSmall, color = DeepTeal)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Pesanan Terkait (${linkedOrder.orderCode})", style = MaterialTheme.typography.titleSmall, color = DeepTeal)
+                                PaymentStatusBadge(linkedOrder.paymentStatus)
+                            }
                             Spacer(modifier = Modifier.height(6.dp))
                             Text("Acara: ${linkedOrder.concertTitle}", style = MaterialTheme.typography.bodySmall, color = CharcoalText)
                             Text("Jadwal: ${linkedOrder.dateLabel}", style = MaterialTheme.typography.bodySmall, color = CharcoalText)
                             Text("Venue: ${linkedOrder.venueName}, ${linkedOrder.city}", style = MaterialTheme.typography.bodySmall, color = CharcoalText)
                             Text(
-                                text = "Unit: ${linkedOrder.categoryName} • ${linkedOrder.selectedSeatLabels.joinToString(", ")}",
+                                text = "Unit: ${linkedOrder.unitLabel}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = DeepTeal
                             )
                             Text(
-                                text = "Total: ${formatRupiah(linkedOrder.totalPrice)}",
+                                text = "Total: ${formatRupiah(linkedOrder.totalPrice)} • ${linkedOrder.paymentMethod.label}",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = VibrantOrange
                             )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = { onOpenPayment(linkedOrder.orderCode) },
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, DeepTeal)
+                            ) {
+                                Text("Lihat Pembayaran Pesanan", style = MaterialTheme.typography.labelMedium, color = DeepTeal)
+                            }
                         }
                     }
                 }
@@ -395,12 +389,17 @@ fun AdminHandleReportScreen(
                 Spacer(modifier = Modifier.height(6.dp))
                 OutlinedButton(
                     onClick = {
-                        replyText = "Halo ${report.buyerName}, kursi ${linkedOrder?.selectedSeatLabels?.joinToString(", ") ?: "terkait"} berada di sektor tengah VIP Tribun dengan garis pandang bebas penghalang menara audio. Akses masuk tersedia melalui Pintu Barat."
-                        selectedStatus = ReportStatus.RESOLVED
+                        val (template, suggestedStatus) = replyTemplateFor(report, linkedOrder)
+                        replyText = template
+                        selectedStatus = suggestedStatus
                     },
                     shape = RoundedCornerShape(10.dp)
                 ) {
-                    Text("Isi Template Balasan PN-260002", style = MaterialTheme.typography.labelMedium, color = DeepTeal)
+                    Text(
+                        "Isi Template Balasan • ${report.category}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = DeepTeal
+                    )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
@@ -451,6 +450,7 @@ fun AdminManageConcertsScreen(
     viewModel: PadunadaViewModel,
     onCreateNewDraft: () -> Unit,
     onEditConcert: (String) -> Unit,
+    onSelectTask: (AdminTask) -> Unit,
     onOpenAccount: () -> Unit
 ) {
     val currentRole by viewModel.currentRole.collectAsState()
@@ -465,7 +465,7 @@ fun AdminManageConcertsScreen(
             .background(CreamBackground)
     ) {
         PadunadaTopBar(
-            title = "Admin Kelola Konser",
+            title = "Update Jadwal Konser",
             showBack = false,
             currentRole = currentRole,
             onOpenAccount = onOpenAccount
@@ -476,6 +476,7 @@ fun AdminManageConcertsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item { AdminTaskHeader(viewModel, AdminTask.SCHEDULE, onSelectTask) }
             item {
                 Button(
                     onClick = onCreateNewDraft,
@@ -547,9 +548,13 @@ fun AdminManageConcertsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (concert.hasFloorPlan) "Denah Tersedia" else "Denah belum tersedia",
+                                text = when {
+                                    !concert.hasFloorPlan -> "Denah belum tersedia"
+                                    concert.floorPlanNeedsReview -> "Denah perlu ditinjau (venue berubah)"
+                                    else -> "Denah Tersedia"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (concert.hasFloorPlan) DeepTeal else StatusClarificationFg
+                                color = if (concert.hasFloorPlan && !concert.floorPlanNeedsReview) DeepTeal else StatusClarificationFg
                             )
                             Text(
                                 text = "Validasi & Edit →",
@@ -597,6 +602,7 @@ fun AdminValidateScheduleScreen(
     var availabilityStatus by remember(existing?.id) { mutableStateOf(existing?.availabilityStatus ?: TicketAvailabilityStatus.AVAILABLE) }
     var statusNote by remember(existing?.id) { mutableStateOf(existing?.statusNote ?: "") }
     var officialGuidance by remember(existing?.id) { mutableStateOf(existing?.officialGuidance ?: "") }
+    var floorPlanReviewConfirmed by remember(existing?.id) { mutableStateOf(false) }
 
     // Editable category list
     var categories by remember(existing?.id) {
@@ -630,6 +636,14 @@ fun AdminValidateScheduleScreen(
             }
             return
         }
+        // Tahap 4 workflow: jadwal hanya terbit bila URL sumber resmi sudah dicatat.
+        val hasSource = sourceUrl.trim().let { it.isNotBlank() && it != "https://" && it != "http://" }
+        if (targetStatus == EditorialStatus.PUBLISHED && !hasSource) {
+            scope.launch {
+                snackbarHostState.showSnackbar("Isi URL Sumber Resmi sebelum menerbitkan jadwal.")
+            }
+            return
+        }
         val saved = viewModel.saveConcertByAdmin(
             existingConcertId = activeConcertId,
             title = title,
@@ -649,9 +663,11 @@ fun AdminValidateScheduleScreen(
             availabilityStatus = availabilityStatus,
             statusNote = statusNote,
             officialGuidance = officialGuidance,
-            categories = categories
+            categories = categories,
+            floorPlanReviewConfirmed = floorPlanReviewConfirmed
         )
         activeConcertId = saved.id
+        floorPlanReviewConfirmed = false
         scope.launch {
             snackbarHostState.showSnackbar("Tersimpan dengan status '${targetStatus.label}' + riwayat audit tercatat.")
         }
@@ -793,6 +809,51 @@ fun AdminValidateScheduleScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = CharcoalText
                             )
+                        }
+                    }
+                }
+
+                // Venue pindah: denah lama ditahan sampai admin mencocokkannya dengan lokasi baru.
+                val venueEdited = currentConcert != null && (
+                    venueName.trim() != currentConcert.venueName.trim() ||
+                        city.trim() != currentConcert.city.trim()
+                    )
+                if (hasFloorPlan && (venueEdited || currentConcert?.floorPlanNeedsReview == true)) {
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = StatusClarificationBg,
+                            border = BorderStroke(1.dp, StatusClarificationFg.copy(alpha = 0.4f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { floorPlanReviewConfirmed = !floorPlanReviewConfirmed }
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text(
+                                    text = if (venueEdited) "Lokasi berubah: denah lama akan ditinjau"
+                                    else "Denah lama sedang ditinjau",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = StatusClarificationFg
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Pemesanan penonton ditahan sampai denah cocok dengan venue dan data tiket yang berlaku.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = CharcoalText
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(
+                                        checked = floorPlanReviewConfirmed,
+                                        onCheckedChange = { floorPlanReviewConfirmed = it },
+                                        colors = CheckboxDefaults.colors(checkedColor = DeepTeal)
+                                    )
+                                    Text(
+                                        text = "Denah sudah dicocokkan dengan venue & data tiket terbaru",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = CharcoalText
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -956,6 +1017,43 @@ fun AdminValidateScheduleScreen(
     }
 }
 
+/**
+ * Template balasan sesuai kategori laporan dan pesanan terkait. Template hanya memakai data pesanan
+ * yang ada; detail yang perlu dicek ke penyelenggara dijanjikan sebagai tindak lanjut, bukan diklaim.
+ */
+internal fun replyTemplateFor(report: BuyerReport, order: TicketOrder?): Pair<String, ReportStatus> {
+    val greeting = "Halo ${report.buyerName},"
+    val orderRef = order?.let { o ->
+        "pesanan ${o.orderCode} (${o.unitLabel})"
+    } ?: "pesanan ${report.orderCode}"
+    return when (report.category) {
+        "Posisi Kursi & Akses" -> "$greeting kami sudah memeriksa $orderRef untuk ${report.concertTitle}. " +
+            "Posisi dan akses kursi mengikuti denah acara yang berlaku. Garis pandang dan pintu masuk akan " +
+            "kami konfirmasi ke penyelenggara, lalu kabarnya kami tulis di laporan ini." to ReportStatus.IN_PROGRESS
+        "Perubahan Jadwal / Venue" -> "$greeting jadwal dan venue terbaru ${report.concertTitle} tercantum di " +
+            "Detail Konser beserta riwayat perubahannya. E-tiket untuk $orderRef tetap berlaku kecuali " +
+            "penyelenggara mengumumkan arahan lain." to ReportStatus.RESOLVED
+        "Pembayaran & Tagihan" -> when (order?.paymentStatus) {
+            PaymentStatus.PAID -> "$greeting pembayaran untuk $orderRef sudah kami terima dan e-tiket sudah terbit di menu " +
+                "Tiket Saya." to ReportStatus.RESOLVED
+            PaymentStatus.REJECTED -> "$greeting pembayaran untuk $orderRef belum dapat kami terima: ${order?.paymentNote.orEmpty()} " +
+                "Kursi Anda tetap kami tahan; silakan kirim ulang bukti dari halaman pembayaran pesanan." to ReportStatus.IN_PROGRESS
+            PaymentStatus.EXPIRED, PaymentStatus.CANCELLED -> "$greeting $orderRef sudah ${order?.paymentStatus?.label?.lowercase()} " +
+                "dan kursinya dilepas, jadi tidak ada tagihan yang perlu dibayar. Silakan buat pesanan baru bila masih ingin " +
+                "menonton." to ReportStatus.RESOLVED
+            PaymentStatus.AWAITING_VALIDATION -> "$greeting bukti bayar untuk $orderRef sudah masuk dan sedang kami cocokkan " +
+                "dengan mutasi. Status akan berubah otomatis setelah selesai diperiksa." to ReportStatus.IN_PROGRESS
+            else -> "$greeting kami belum menerima bukti bayar untuk $orderRef. Silakan bayar sesuai nominal tagihan, lalu " +
+                "kirim bukti dari halaman pembayaran pesanan." to ReportStatus.IN_PROGRESS
+        }
+        "QR Code & Check-in" -> "$greeting QR pada $orderRef sudah kami periksa. Saat check-in, buka e-tiket " +
+            "dari menu Tiket Saya dan naikkan kecerahan layar. Jika QR tetap tidak terbaca, balas laporan ini " +
+            "dan kami bantu dengan petugas penyelenggara." to ReportStatus.RESOLVED
+        else -> "$greeting terima kasih atas laporan untuk $orderRef. Kami sedang menindaklanjutinya dan akan " +
+            "memperbarui status di sini." to ReportStatus.IN_PROGRESS
+    }
+}
+
 @Composable
 private fun AdminTextField(
     label: String,
@@ -979,7 +1077,7 @@ private fun AdminTextField(
 }
 
 @Composable
-private fun StatusFilterChip(
+internal fun StatusFilterChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit

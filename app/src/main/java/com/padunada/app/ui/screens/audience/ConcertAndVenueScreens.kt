@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.padunada.app.model.EditorialStatus
@@ -281,6 +282,31 @@ fun ConcertDetailScreen(
                 }
             }
 
+            // Venue pindah: denah lama ditahan sampai cocok dengan lokasi baru
+            if (concert.hasFloorPlan && concert.floorPlanNeedsReview) {
+                item {
+                    NoticeCard(
+                        title = "Denah sedang ditinjau",
+                        body = "Lokasi acara berubah. Denah lama ditinjau ulang oleh Admin Padunada; pemesanan " +
+                            "dibuka kembali setelah denah cocok dengan venue dan data tiket yang berlaku.",
+                        fg = StatusPostponedFg,
+                        bg = StatusPostponedBg
+                    )
+                }
+            }
+
+            // Asal data tiket: simulasi vs resmi
+            concert.ticketDataNotice?.let { notice ->
+                item {
+                    NoticeCard(
+                        title = if (concert.isSimulationEvent) "Acara simulasi" else "Tentang data tiket",
+                        body = notice,
+                        fg = DeepTeal,
+                        bg = MintTint
+                    )
+                }
+            }
+
             // Status note / Denah belum tersedia banner
             if (!concert.hasFloorPlan || concert.statusNote.isNotBlank()) {
                 item {
@@ -390,9 +416,11 @@ fun ConcertDetailScreen(
                     Icon(Icons.Rounded.Map, contentDescription = null, tint = DeepTeal)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Lihat Informasi Teknis & Denah Lokasi (KT 18)",
+                        text = "Info Teknis & Denah Lokasi",
                         style = MaterialTheme.typography.labelLarge,
-                        color = DeepTeal
+                        color = DeepTeal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -415,7 +443,11 @@ fun ConcertDetailScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "Detail kategori tiket menyusul sesuai pengumuman promotor resmi (${concert.officialChannel}).",
+                            text = if (concert.availabilityStatus == TicketAvailabilityStatus.DETAILS_COMING_SOON) {
+                                "Detail kategori tiket menyusul sesuai pengumuman resmi (${concert.officialChannel})."
+                            } else {
+                                "Kategori tiket belum dimodelkan di Padunada. Lihat kategori dan harga resmi di ${concert.officialChannel}."
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MutedSlate,
                             modifier = Modifier.padding(16.dp)
@@ -525,6 +557,7 @@ fun ConcertDetailScreen(
                         text = when {
                             isHalted -> concert.editorialStatus.label
                             !concert.hasFloorPlan -> "Denah belum tersedia"
+                            concert.floorPlanNeedsReview -> "Denah ditinjau"
                             concert.availabilityStatus == TicketAvailabilityStatus.SOLD_OUT -> "Tiket Habis"
                             else -> formatRupiah(concert.minPrice)
                         },
@@ -547,6 +580,7 @@ fun ConcertDetailScreen(
                         text = when {
                             isHalted -> "Pemesanan Ditutup"
                             !concert.hasFloorPlan -> "Denah Menyusul"
+                            concert.floorPlanNeedsReview -> "Ditahan"
                             concert.availabilityStatus == TicketAvailabilityStatus.SOLD_OUT -> "Habis"
                             else -> "Pilih Tiket"
                         },
@@ -563,6 +597,36 @@ fun ConcertDetailScreen(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoticeCard(
+    title: String,
+    body: String,
+    fg: Color,
+    bg: Color
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = bg,
+        border = BorderStroke(1.dp, fg.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
+            Icon(
+                imageVector = Icons.Rounded.Info,
+                contentDescription = null,
+                tint = fg,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Column {
+                Text(text = title, style = MaterialTheme.typography.titleSmall, color = fg)
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(text = body, style = MaterialTheme.typography.bodySmall, color = CharcoalText)
             }
         }
     }
@@ -599,6 +663,7 @@ fun VenueLocationScreen(
     viewModel: PadunadaViewModel,
     onBack: () -> Unit,
     onOpenSelectTicket: () -> Unit,
+    onOpen3D: () -> Unit,
     onOpenAccount: () -> Unit
 ) {
     val currentRole by viewModel.currentRole.collectAsState()
@@ -683,13 +748,21 @@ fun VenueLocationScreen(
                         HorizontalDivider(color = SubtleOutline, modifier = Modifier.padding(vertical = 12.dp))
 
                         Text(
-                            text = "Konfigurasi Panggung: ${concert.stageConfig.label}",
+                            text = if (concert.hasFloorPlan) {
+                                "Konfigurasi Panggung: ${concert.stageConfig.label}"
+                            } else {
+                                "Konfigurasi Panggung: menunggu denah acara"
+                            },
                             style = MaterialTheme.typography.titleMedium,
                             color = DeepTeal
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = concert.stageConfig.behaviorNote,
+                            text = if (concert.hasFloorPlan) {
+                                concert.stageConfig.behaviorNote
+                            } else {
+                                "Arah panggung, zona, dan penomoran ditampilkan setelah denah promotor untuk pertunjukan ini tersedia."
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = CharcoalText
                         )
@@ -770,6 +843,19 @@ fun VenueLocationScreen(
                     color = DeepTeal
                 )
                 Spacer(modifier = Modifier.height(8.dp))
+                if (concert.hasFloorPlan && !concert.floorPlanNeedsReview && concert.categories.isNotEmpty()) {
+                    Open3DButton(onClick = onOpen3D)
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+                if (concert.hasFloorPlan && concert.floorPlanNeedsReview) {
+                    NoticeCard(
+                        title = "Denah lama • sedang ditinjau",
+                        body = "Venue berubah. Pratinjau di bawah adalah denah lama dan belum dapat dipakai memesan.",
+                        fg = StatusPostponedFg,
+                        bg = StatusPostponedBg
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
                 if (concert.hasFloorPlan && concert.categories.isNotEmpty()) {
                     SpatialFloorPlanCanvas(
                         venueFamily = concert.venueFamily,

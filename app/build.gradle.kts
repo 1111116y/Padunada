@@ -1,7 +1,23 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
 }
+
+// Kunci rilis dibaca dari local.properties (tidak masuk git), mis.:
+//   padunada.release.storeFile=D:/kunci/padunada-release.jks
+//   padunada.release.storePassword=...
+//   padunada.release.keyAlias=padunada
+//   padunada.release.keyPassword=...
+// Tanpa itu, varian release ditandatangani kunci debug HANYA untuk uji lokal (bisa di-Run dari Android Studio);
+// APK seperti itu tidak boleh didistribusikan.
+val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+val releaseStoreFile: String? = localProps.getProperty("padunada.release.storeFile")
 
 android {
     namespace = "com.padunada.app"
@@ -17,9 +33,28 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (releaseStoreFile != null) {
+            create("release") {
+                storeFile = file(releaseStoreFile)
+                storePassword = localProps.getProperty("padunada.release.storePassword")
+                keyAlias = localProps.getProperty("padunada.release.keyAlias")
+                keyPassword = localProps.getProperty("padunada.release.keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = false
+            signingConfig = if (releaseStoreFile != null) {
+                signingConfigs.getByName("release")
+            } else {
+                logger.warn("Padunada: kunci rilis belum diatur di local.properties; release memakai kunci debug (uji lokal saja).")
+                signingConfigs.getByName("debug")
+            }
+            // R8: buang kode tak terpakai + optimasi (Compose jauh lebih cepat), lalu buang resource tak terpakai.
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -35,6 +70,15 @@ android {
     buildFeatures {
         compose = true
     }
+
+    // Alat ekspor scene untuk render foto Blender (tools/blender/photo_render.py):
+    //   gradlew testDebugUnitTest --tests "*SceneExportTool*" -PpadunadaExportDir=D:/out [-PpadunadaExportOnly=id1,id2]
+    testOptions {
+        unitTests.all {
+            it.systemProperty("padunada.exportDir", providers.gradleProperty("padunadaExportDir").getOrElse(""))
+            it.systemProperty("padunada.exportOnly", providers.gradleProperty("padunadaExportOnly").getOrElse(""))
+        }
+    }
 }
 
 dependencies {
@@ -48,10 +92,10 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
-    implementation(libs.androidx.compose.ui.text.google.fonts)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.navigation.compose)
+    implementation(libs.kotlinx.serialization.json)
 
     testImplementation(libs.junit)
     debugImplementation(libs.androidx.compose.ui.tooling)

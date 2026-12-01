@@ -1,11 +1,24 @@
 package com.padunada.app.viewmodel
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.padunada.app.data.FileStateStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.io.File
 import com.padunada.app.data.PadunadaRepository
 import com.padunada.app.model.Band
 import com.padunada.app.model.BuyerReport
 import com.padunada.app.model.Concert
 import com.padunada.app.model.EditorialStatus
+import com.padunada.app.model.PaymentMethod
+import com.padunada.app.model.PaymentStatus
 import com.padunada.app.model.OrderDraft
 import com.padunada.app.model.ReportStatus
 import com.padunada.app.model.StageConfig
@@ -38,6 +51,36 @@ class PadunadaViewModel(
     private val repository: PadunadaRepository = PadunadaRepository()
 ) : ViewModel() {
 
+    companion object {
+        /** ViewModel aplikasi: state disimpan ke file internal agar bertahan saat app ditutup. */
+        val Factory: ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY])
+                PadunadaViewModel(
+                    PadunadaRepository(store = FileStateStore(File(app.filesDir, "padunada-state.json")), loadOnInit = false)
+                )
+            }
+        }
+        private const val EXPIRY_CHECK_MILLIS = 15_000L
+    }
+
+    init {
+        // Lepas kursi pesanan yang tenggat bayarnya lewat, walau tidak ada yang membuka layar pesanan.
+        viewModelScope.launch {
+            // Baca & urai file simpanan di thread latar, terapkan di thread utama.
+            if (!repository.ready.value) {
+                val snapshot = withContext(Dispatchers.IO) { repository.loadSnapshot() }
+                repository.applySnapshot(snapshot)
+            }
+            while (isActive) {
+                repository.expireOverduePayments()
+                delay(EXPIRY_CHECK_MILLIS)
+            }
+        }
+    }
+
+    /** false selama data tersimpan masih dimuat; UI menampilkan layar muat. */
+    val ready: StateFlow<Boolean> = repository.ready
     val currentRole: StateFlow<UserRole> = repository.currentRole
     val concerts: StateFlow<List<Concert>> = repository.concerts
     val bands: StateFlow<List<Band>> = repository.bands
@@ -85,10 +128,30 @@ class PadunadaViewModel(
         repository.setOrderDraft(draft)
     }
 
-    fun confirmOrder(): TicketOrder? {
+    fun confirmOrder(paymentMethod: PaymentMethod): TicketOrder? {
         val draft = repository.activeDraft.value ?: return null
-        return repository.confirmSimulatedOrder(draft)
+        return repository.confirmSimulatedOrder(draft, paymentMethod)
     }
+
+    fun submitPaymentProof(orderCode: String, payerName: String, paidAmount: Long, reference: String): Boolean =
+        repository.submitPaymentProof(orderCode, payerName, paidAmount, reference)
+
+    fun validatePayment(orderCode: String, approve: Boolean, note: String): Boolean =
+        repository.validatePaymentByAdmin(orderCode, approve, note)
+
+    fun cancelOrder(orderCode: String, byAdmin: Boolean, reason: String): Boolean =
+        repository.cancelOrder(orderCode, byAdmin, reason)
+
+    fun resetDemoData() = repository.resetDemoData()
+
+    /** Proses tenggat bayar sekarang (mis. tepat saat hitung mundur habis). */
+    fun expireOverduePayments() {
+        repository.expireOverduePayments()
+    }
+
+    /** Pesanan milik akun demo Penonton (pesanan pembeli lain hanya terlihat oleh admin). */
+    fun myOrders(all: List<TicketOrder>): List<TicketOrder> =
+        all.filter { it.buyerName == UserRole.AUDIENCE.displayName }
 
     fun submitReport(
         orderCode: String,
@@ -124,7 +187,8 @@ class PadunadaViewModel(
         availabilityStatus: TicketAvailabilityStatus,
         statusNote: String,
         officialGuidance: String,
-        categories: List<TicketCategory>
+        categories: List<TicketCategory>,
+        floorPlanReviewConfirmed: Boolean = false
     ): Concert = repository.saveOrUpdateConcertByAdmin(
         existingConcertId = existingConcertId,
         title = title,
@@ -144,7 +208,8 @@ class PadunadaViewModel(
         availabilityStatus = availabilityStatus,
         statusNote = statusNote,
         officialGuidance = officialGuidance,
-        categories = categories
+        categories = categories,
+        floorPlanReviewConfirmed = floorPlanReviewConfirmed
     )
 
     fun visibleAudienceConcerts(all: List<Concert>): List<Concert> {

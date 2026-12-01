@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -88,7 +89,13 @@ fun ExploreScreen(
     val archiveConcert = visibleConcerts.firstOrNull { it.isArchiveSimulation }
     val catalogConcerts = visibleConcerts.filter { !it.isFeatured && !it.isArchiveSimulation }
 
-    val cities = listOf("Semua", "Yogyakarta", "Makassar", "Jakarta", "Surabaya", "Tangerang", "Bali", "Sleman", "Jambi")
+    // Chip kota diambil dari katalog yang terbit, kota dengan acara terbanyak lebih dulu.
+    val cities = listOf("Semua") + viewModel.visibleAudienceConcerts(allConcerts)
+        .groupingBy { it.city }
+        .eachCount()
+        .entries
+        .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+        .map { it.key }
 
     Column(
         modifier = Modifier
@@ -717,16 +724,29 @@ fun ConcertCatalogCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (concert.minPrice > 0L) "Mulai ${formatRupiah(concert.minPrice)}" else "Harga menyusul",
+                    text = when {
+                        concert.minPrice <= 0L -> "Harga di kanal resmi"
+                        concert.isTicketDataSimulated -> "Simulasi mulai ${formatRupiah(concert.minPrice)}"
+                        else -> "Mulai ${formatRupiah(concert.minPrice)}"
+                    },
                     style = MaterialTheme.typography.labelLarge,
-                    color = DeepTeal
+                    color = DeepTeal,
+                    maxLines = 1
                 )
+                // Harga selalu utuh; info panggung mengisi sisa ruang dan diberi jarak.
+                Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = "${concert.stageConfig.label} • ${concert.officialChannel}",
+                    text = if (concert.hasFloorPlan) {
+                        "${concert.stageConfig.label} • ${concert.officialChannel}"
+                    } else {
+                        "Denah belum tersedia • ${concert.officialChannel}"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MutedSlate,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f)
                 )
             }
         }

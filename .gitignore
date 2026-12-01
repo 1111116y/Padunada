@@ -5,3 +5,11 @@ build/
 local.properties
 *.iml
 .DS_Store
+
+# File .blend hasil generator (bisa dibuat ulang dengan tools/blender/venue_builder.py)
+tools/blender/out/
+
+# Kunci penandatanganan rilis
+*.jks
+*.keystore
+__pycache__/
