@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import com.padunada.app.model.Band
 import com.padunada.app.model.TicketAvailabilityStatus
 import com.padunada.app.model.VenueFamily
+import com.padunada.app.ui.components.BandAvatar
 import com.padunada.app.ui.components.PadunadaTopBar
 import com.padunada.app.ui.components.SemanticTagBadge
 import com.padunada.app.ui.theme.CardSurface
@@ -252,7 +253,10 @@ fun FilterConcertsScreen(
     var draftFilter by remember(currentFilter) { mutableStateOf(currentFilter) }
 
     val previewConcerts = viewModel.filteredConcerts(allConcerts, draftFilter)
-    val cityOptions = listOf("Semua", "Yogyakarta", "Makassar", "Jakarta", "Surabaya", "Tangerang", "Bali", "Sleman", "Jambi")
+    val cityOptions = listOf("Semua") + viewModel.visibleAudienceConcerts(allConcerts)
+        .map { it.city }
+        .distinct()
+        .sorted()
 
     Column(
         modifier = Modifier
@@ -549,6 +553,7 @@ fun BandDirectoryScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BandSummaryCard(
     band: Band,
@@ -568,26 +573,16 @@ private fun BandSummaryCard(
             modifier = Modifier.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
-                shape = CircleShape,
-                color = DeepTeal,
-                modifier = Modifier.size(48.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Rounded.MusicNote,
-                        contentDescription = null,
-                        tint = VibrantOrange
-                    )
-                }
-            }
+            BandAvatar(bandId = band.id, genre = band.genre, size = 48.dp)
 
             Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                // FlowRow: badge turun ke baris berikut bila nama panjang, bukan terpotong "Intern…".
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = band.name,
@@ -698,6 +693,8 @@ fun BandProfileScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.Top
                         ) {
+                            BandAvatar(bandId = band.id, genre = band.genre, size = 64.dp)
+                            Spacer(modifier = Modifier.width(14.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 SemanticTagBadge(
                                     text = if (band.isIndonesian) "Artis Indonesia" else "Tur Internasional",

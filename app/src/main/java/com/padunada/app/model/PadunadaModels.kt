@@ -1,5 +1,7 @@
 package com.padunada.app.model
 
+import kotlinx.serialization.Serializable
+
 enum class UserRole(val label: String, val displayName: String, val subtitle: String) {
     AUDIENCE(
         label = "Penonton",
@@ -9,7 +11,7 @@ enum class UserRole(val label: String, val displayName: String, val subtitle: St
     ADMIN(
         label = "Admin Padunada",
         displayName = "Dina Kusuma",
-        subtitle = "Validator Jadwal & Admin Tiket"
+        subtitle = "Pembayaran • Jadwal • Layanan Pelanggan"
     )
 }
 
@@ -120,7 +122,9 @@ enum class TicketAvailabilityStatus(val label: String) {
     LIMITED("Terbatas"),
     SOLD_OUT("Habis"),
     DETAILS_COMING_SOON("Detail Menyusul"),
-    ARCHIVE_SIMULATION("Arsip • Simulasi")
+    ARCHIVE_SIMULATION("Arsip • Simulasi"),
+    /** Jadwal resmi tercatat, ketersediaan tiket tidak dicantumkan sumber: arahkan ke kanal resmi. */
+    CHECK_OFFICIAL("Cek Kanal Resmi")
 }
 
 enum class ReportStatus(val label: String) {
@@ -129,6 +133,7 @@ enum class ReportStatus(val label: String) {
     RESOLVED("Selesai")
 }
 
+@Serializable
 data class SeatItem(
     val id: String,
     val categoryId: String,
@@ -146,6 +151,7 @@ data class SeatItem(
     val distanceMeters: Float = 26f
 )
 
+@Serializable
 data class TableOrSessionUnit(
     val id: String,
     val name: String,
@@ -154,6 +160,7 @@ data class TableOrSessionUnit(
     val isSold: Boolean = false
 )
 
+@Serializable
 data class TicketCategory(
     val id: String,
     val name: String,
@@ -176,6 +183,7 @@ data class TicketCategory(
     val tableUnits: List<TableOrSessionUnit> = emptyList()
 )
 
+@Serializable
 data class ConcertAuditEntry(
     val id: String,
     val fieldChanged: String,
@@ -186,6 +194,7 @@ data class ConcertAuditEntry(
     val timestamp: String
 )
 
+@Serializable
 data class Concert(
     val id: String,
     val title: String,
@@ -212,7 +221,13 @@ data class Concert(
     val officialGuidance: String = "",
     val lastUpdated: String = "29 Nov 2026 • 14:00 WIB",
     val categories: List<TicketCategory> = emptyList(),
-    val auditHistory: List<ConcertAuditEntry> = emptyList()
+    val auditHistory: List<ConcertAuditEntry> = emptyList(),
+    /** Seluruh acara (venue, penampil, tiket) adalah data simulasi Padunada, bukan acara nyata. */
+    val isSimulationEvent: Boolean = false,
+    /** Jadwal bersumber resmi, tetapi kategori, harga, dan denah di prototipe adalah contoh simulasi. */
+    val isTicketDataSimulated: Boolean = false,
+    /** Venue berubah: denah lama ditahan untuk ditinjau sampai cocok dengan lokasi dan data tiket baru. */
+    val floorPlanNeedsReview: Boolean = false
 ) {
     val minPrice: Long
         get() = categories.minOfOrNull { it.price } ?: 0L
@@ -222,9 +237,24 @@ data class Concert(
             availabilityStatus != TicketAvailabilityStatus.SOLD_OUT &&
             availabilityStatus != TicketAvailabilityStatus.DETAILS_COMING_SOON &&
             hasFloorPlan &&
+            !floorPlanNeedsReview &&
             categories.any { !it.isSoldOut }
+
+    /** Keterangan asal data tiket yang wajib terlihat penonton, atau null bila data tiket bersumber resmi. */
+    val ticketDataNotice: String?
+        get() = when {
+            isSimulationEvent ->
+                "Acara, venue, penampil, dan tiket ini adalah data simulasi Padunada untuk menguji alur aplikasi."
+            isArchiveSimulation ->
+                "Arsip acara yang sudah lewat. Harga kategori mengikuti denah promotor; pemesanan hanya simulasi."
+            isTicketDataSimulated ->
+                "Jadwal bersumber resmi. Kategori, harga, denah, dan konfigurasi panggung di sini adalah contoh simulasi Padunada, " +
+                    "bukan data penjualan resmi. Cek harga dan ketersediaan di $officialChannel."
+            else -> null
+        }
 }
 
+@Serializable
 data class Band(
     val id: String,
     val name: String,
@@ -236,6 +266,35 @@ data class Band(
     val isFollowed: Boolean = false
 )
 
+/** Metode pembayaran simulasi; tujuan bayar hanya contoh, bukan rekening sungguhan. */
+enum class PaymentMethod(val label: String, val destinationLabel: String, val destination: String, val referenceHint: String) {
+    BANK_TRANSFER("Transfer Bank", "Rekening tujuan (simulasi)", "Bank Simulasi • 000-0000-000 a.n. Padunada Simulasi", "No. referensi / berita transfer"),
+    VIRTUAL_ACCOUNT("Virtual Account", "Nomor VA (simulasi)", "VA Simulasi • 8800 0000 0000 0000", "No. referensi transaksi VA"),
+    E_WALLET("Dompet Digital / QRIS", "Merchant (simulasi)", "QRIS Simulasi • Padunada Tiket", "ID transaksi dompet digital")
+}
+
+/**
+ * Siklus pembayaran pesanan. Kursi ditahan sejak pesanan dibuat; e-tiket (QR) hanya terbit setelah
+ * admin menerima pembayaran. Pembayaran ditolak bisa dikirim ulang oleh pembeli.
+ */
+enum class PaymentStatus(val label: String) {
+    AWAITING_PAYMENT("Menunggu Pembayaran"),
+    AWAITING_VALIDATION("Menunggu Validasi"),
+    PAID("Lunas"),
+    REJECTED("Pembayaran Ditolak"),
+    /** Tenggat bayar lewat tanpa bukti bayar: kursi/kuota dilepas otomatis. */
+    EXPIRED("Kedaluwarsa"),
+    /** Dibatalkan pembeli atau admin sebelum lunas: kursi/kuota dilepas. */
+    CANCELLED("Dibatalkan");
+
+    /** Status akhir yang tidak lagi menahan kursi dan tidak bisa diproses. */
+    val isClosed: Boolean get() = this == EXPIRED || this == CANCELLED
+
+    /** Pembeli masih bisa (ulang) mengirim bukti bayar sebelum tenggat. */
+    val awaitsBuyer: Boolean get() = this == AWAITING_PAYMENT || this == REJECTED
+}
+
+@Serializable
 data class TicketOrder(
     val orderCode: String,
     val concertId: String,
@@ -253,9 +312,44 @@ data class TicketOrder(
     val createdAt: String,
     val isArchiveSimulation: Boolean = false,
     val concertEditorialStatus: EditorialStatus = EditorialStatus.PUBLISHED,
-    val statusNote: String = ""
-)
+    val statusNote: String = "",
+    // ---- Pembeli & pembayaran ----
+    val buyerName: String = UserRole.AUDIENCE.displayName,
+    val paymentMethod: PaymentMethod = PaymentMethod.BANK_TRANSFER,
+    val paymentStatus: PaymentStatus = PaymentStatus.PAID,
+    /** Data yang diisi pembeli saat mengirim bukti bayar. */
+    val payerName: String = "",
+    val paidAmount: Long = 0L,
+    val paymentReference: String = "",
+    val paymentSubmittedAt: String? = null,
+    /** Keputusan admin: siapa, kapan, dan catatan (wajib bila ditolak). */
+    val paymentValidatedBy: String? = null,
+    val paymentValidatedAt: String? = null,
+    val paymentNote: String = "",
+    // ---- Penahanan kursi & tenggat ----
+    /** Pesanan ini benar-benar mengurangi kuota/kursi katalog (pesanan contoh seed tidak). */
+    val inventoryHeld: Boolean = false,
+    /** ID kategori yang ditahan (pesanan lama tanpa ID dicocokkan lewat nama). */
+    val categoryId: String = "",
+    /** ID kursi (pilih sendiri) atau unit meja/sesi yang ditahan, untuk dilepas saat batal/kedaluwarsa. */
+    val heldUnitIds: List<String> = emptyList(),
+    val createdAtMillis: Long = 0L,
+    /** Batas kirim bukti bayar (epoch ms); null = tanpa tenggat. */
+    val paymentDueAtMillis: Long? = null,
+    val cancelledBy: String? = null
+) {
+    /** E-tiket (QR) hanya berlaku setelah pembayaran diterima admin. */
+    val isTicketIssued: Boolean get() = paymentStatus == PaymentStatus.PAID
 
+    /** "Kategori • kursi/area" tanpa mengulang nama kategori bila label area sudah memuatnya. */
+    val unitLabel: String
+        get() {
+            val labels = selectedSeatLabels.joinToString(", ")
+            return if (labels.startsWith(categoryName)) labels else "$categoryName • $labels"
+        }
+}
+
+@Serializable
 data class BuyerReport(
     val reportId: String,
     val orderCode: String,

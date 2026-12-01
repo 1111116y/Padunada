@@ -1,0 +1,5 @@
+# Baseline Profile Padunada: kode aplikasi dikompilasi AOT saat dipasang (ProfileInstaller / Play),
+# sehingga layar pertama, Jelajah, denah foto, dan alur pemesanan tidak berjalan di interpreter/JIT.
+# Compose dan AndroidX sudah membawa profil sendiri; berkas ini menambahkan kelas milik aplikasi.
+HSPLcom/padunada/app/**;->**(**)**
+Lcom/padunada/app/**;

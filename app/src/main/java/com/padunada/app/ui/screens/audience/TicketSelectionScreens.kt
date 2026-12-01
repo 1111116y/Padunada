@@ -39,6 +39,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.padunada.app.model.EditorialStatus
 import com.padunada.app.model.OrderDraft
 import com.padunada.app.model.SeatItem
 import com.padunada.app.model.TicketUnitType
@@ -53,7 +56,6 @@ import com.padunada.app.ui.components.PadunadaTopBar
 import com.padunada.app.ui.components.RestrictedViewBadge
 import com.padunada.app.ui.components.SemanticTagBadge
 import com.padunada.app.ui.components.SpatialFloorPlanCanvas
-import com.padunada.app.ui.components.StagePovDialog
 import com.padunada.app.ui.components.VipSeatMapCanvas
 import com.padunada.app.ui.components.WheelchairAccessBadge
 import com.padunada.app.ui.components.formatRupiah
@@ -87,6 +89,7 @@ fun SelectTicketScreen(
     onOpenVipSeatPicker: (String) -> Unit,
     onProceedToSummary: () -> Unit,
     onOpenVenueLocation: () -> Unit,
+    onOpen3D: (categoryId: String?, pov: Boolean) -> Unit,
     onOpenAccount: () -> Unit
 ) {
     val currentRole by viewModel.currentRole.collectAsState()
@@ -107,26 +110,14 @@ fun SelectTicketScreen(
         ?: concert.categories.firstOrNull { !it.isSoldOut }
         ?: concert.categories.firstOrNull()
 
-    var selectedCategoryId by remember(concert.id, initialCategoryId) {
+    // Saveable: pilihan tetap ada setelah kembali dari Denah 3D.
+    var selectedCategoryId by rememberSaveable(concert.id, initialCategoryId) {
         mutableStateOf(defaultCat?.id)
     }
-    var quantity by remember(selectedCategoryId) { mutableIntStateOf(if (concert.isArchiveSimulation) 2 else 1) }
+    var quantity by rememberSaveable(selectedCategoryId) { mutableIntStateOf(if (concert.isArchiveSimulation) 2 else 1) }
     var selectedUnitIds by remember(selectedCategoryId) { mutableStateOf(setOf<String>()) }
-    var showZonePov by remember { mutableStateOf(false) }
 
     val selectedCategory = concert.categories.find { it.id == selectedCategoryId }
-
-    if (showZonePov && selectedCategory != null) {
-        StagePovDialog(
-            positionLabel = "${selectedCategory.name} (Titik acuan zona)",
-            stageConfig = concert.stageConfig,
-            elevationMeters = selectedCategory.elevationMeters,
-            angleFromStageDeg = selectedCategory.angleFromStageDeg,
-            distanceMeters = selectedCategory.distanceMeters,
-            isRestrictedView = selectedCategory.isRestrictedView,
-            onDismiss = { showZonePov = false }
-        )
-    }
 
     Column(
         modifier = Modifier
@@ -141,7 +132,23 @@ fun SelectTicketScreen(
             onOpenAccount = onOpenAccount
         )
 
-        if (!concert.hasFloorPlan || concert.categories.isEmpty()) {
+        if (!concert.isOrderable) {
+            val (blockTitle, blockBody) = when {
+                concert.editorialStatus == EditorialStatus.POSTPONED ||
+                    concert.editorialStatus == EditorialStatus.CANCELLED ->
+                    "Acara ${concert.editorialStatus.label}" to concert.officialGuidance.ifBlank {
+                        "Pemesanan dihentikan mengikuti pengumuman resmi penyelenggara."
+                    }
+                !concert.hasFloorPlan || concert.categories.isEmpty() ->
+                    "Denah belum tersedia" to concert.officialGuidance.ifBlank {
+                        "Penyelenggara belum merilis denah resmi dan rincian unit tiket untuk acara ini."
+                    }
+                concert.floorPlanNeedsReview ->
+                    "Denah sedang ditinjau" to "Lokasi acara berubah. Pemesanan dibuka kembali setelah denah " +
+                        "cocok dengan venue dan data tiket yang berlaku."
+                else -> "Pemesanan belum dibuka" to "Tiket untuk acara ini habis atau detailnya belum diumumkan. " +
+                    "Pantau ${concert.officialChannel}."
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -154,12 +161,10 @@ fun SelectTicketScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(20.dp)) {
-                        Text("Denah belum tersedia", style = MaterialTheme.typography.titleLarge, color = DeepTeal)
+                        Text(blockTitle, style = MaterialTheme.typography.titleLarge, color = DeepTeal)
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = concert.officialGuidance.ifBlank {
-                                "Penyelenggara belum merilis denah resmi dan rincian unit tiket untuk acara ini."
-                            },
+                            text = blockBody,
                             style = MaterialTheme.typography.bodyMedium,
                             color = CharcoalText
                         )
@@ -200,6 +205,10 @@ fun SelectTicketScreen(
                         Text("Info Venue", style = MaterialTheme.typography.labelMedium, color = DeepTeal)
                     }
                 }
+            }
+
+            item {
+                Open3DButton(onClick = { onOpen3D(selectedCategoryId, false) })
             }
 
             // Two-way synchronized interactive spatial floorplan
@@ -351,7 +360,7 @@ fun SelectTicketScreen(
                                         }
 
                                         OutlinedButton(
-                                            onClick = { showZonePov = true },
+                                            onClick = { onOpen3D(cat.id, true) },
                                             shape = RoundedCornerShape(12.dp),
                                             border = BorderStroke(1.dp, DeepTeal)
                                         ) {
@@ -518,9 +527,11 @@ fun SelectTicketScreen(
 fun SelectVipSeatScreen(
     concertId: String,
     categoryId: String,
+    initialSeatId: String?,
     viewModel: PadunadaViewModel,
     onBack: () -> Unit,
     onProceedToSummary: () -> Unit,
+    onOpenSeat3D: (seatId: String?) -> Unit,
     onOpenAccount: () -> Unit
 ) {
     val currentRole by viewModel.currentRole.collectAsState()
@@ -528,8 +539,14 @@ fun SelectVipSeatScreen(
     val concert = concerts.find { it.id == concertId }
     val category = concert?.categories?.find { it.id == categoryId }
 
-    var selectedSeatIds by remember(concertId, categoryId) { mutableStateOf(setOf<String>()) }
-    var povSeat by remember { mutableStateOf<SeatItem?>(null) }
+    // Saveable agar pilihan bertahan saat membuka Denah 3D lalu kembali; kursi dari 3D ikut terpilih.
+    var selectedSeatIds by rememberSaveable(
+        concertId, categoryId, initialSeatId,
+        saver = listSaver(save = { it.value.toList() }, restore = { mutableStateOf(it.toSet()) })
+    ) {
+        val initial = category?.seats?.find { it.id == initialSeatId && !it.isSold }
+        mutableStateOf(setOfNotNull(initial?.id))
+    }
 
     if (concert == null || category == null) {
         Column(modifier = Modifier.fillMaxSize().background(CreamBackground)) {
@@ -539,19 +556,6 @@ fun SelectVipSeatScreen(
             }
         }
         return
-    }
-
-    if (povSeat != null) {
-        val seat = povSeat!!
-        StagePovDialog(
-            positionLabel = "${category.name} • Kursi ${seat.id} (${seat.block})",
-            stageConfig = concert.stageConfig,
-            elevationMeters = seat.elevationMeters,
-            angleFromStageDeg = seat.angleFromStageDeg,
-            distanceMeters = seat.distanceMeters,
-            isRestrictedView = seat.isRestrictedView || category.isRestrictedView,
-            onDismiss = { povSeat = null }
-        )
     }
 
     val toggleSeat: (SeatItem) -> Unit = { seat ->
@@ -606,9 +610,7 @@ fun SelectVipSeatScreen(
                         )
                     }
                     OutlinedButton(
-                        onClick = {
-                            povSeat = selectedSeats.lastOrNull() ?: category.seats.firstOrNull { !it.isSold }
-                        },
+                        onClick = { onOpenSeat3D(selectedSeats.lastOrNull()?.id) },
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, DeepTeal)
                     ) {

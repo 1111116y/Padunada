@@ -1,5 +1,10 @@
 package com.padunada.app.ui.screens.account
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -75,6 +80,9 @@ fun DemoAccountScreen(
     val reports by viewModel.reports.collectAsState()
 
     val openReportsCount = reports.count { it.status != ReportStatus.RESOLVED }
+    var confirmReset by remember { mutableStateOf(false) }
+    val myOrders = viewModel.myOrders(orders)
+    val paymentsToValidate = orders.count { it.paymentStatus == com.padunada.app.model.PaymentStatus.AWAITING_VALIDATION }
     val draftOrClarificationCount = concerts.count {
         it.editorialStatus == EditorialStatus.DRAFT ||
             it.editorialStatus == EditorialStatus.IN_VALIDATION ||
@@ -116,7 +124,7 @@ fun DemoAccountScreen(
                         }
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Seluruh perubahan jadwal/denah dan balasan laporan LP-002 oleh Admin Padunada langsung terlihat saat Anda kembali ke peran Penonton.",
+                            text = "Validasi pembayaran, perubahan jadwal/denah, dan balasan laporan oleh Admin Padunada langsung terlihat saat Anda kembali ke peran Penonton.",
                             style = MaterialTheme.typography.bodySmall,
                             color = CreamBackground.copy(alpha = 0.88f)
                         )
@@ -129,7 +137,7 @@ fun DemoAccountScreen(
                     role = UserRole.AUDIENCE,
                     isActive = currentRole == UserRole.AUDIENCE,
                     icon = Icons.Rounded.Person,
-                    statText = "${orders.size} E-Tiket Simulasi • ${reports.size} Laporan",
+                    statText = "${myOrders.size} Pesanan • ${myOrders.count { it.isTicketIssued }} E-Tiket • ${reports.size} Laporan",
                     description = "Jelajah konser, ikuti band, uji denah spasial & POV kursi, pesan simulasi, dan laporkan kendala.",
                     onSelect = {
                         viewModel.switchRole(UserRole.AUDIENCE)
@@ -143,8 +151,8 @@ fun DemoAccountScreen(
                     role = UserRole.ADMIN,
                     isActive = currentRole == UserRole.ADMIN,
                     icon = Icons.Rounded.AdminPanelSettings,
-                    statText = "$openReportsCount Laporan Aktif • $draftOrClarificationCount Draf/Validasi",
-                    description = "Tangani kotak laporan pembeli (LP-002 / PN-260002), validasi jadwal baru, perbarui venue, dan catat riwayat audit.",
+                    statText = "$paymentsToValidate Bayar • $draftOrClarificationCount Jadwal • $openReportsCount Laporan",
+                    description = "Tiga tugas: validasi pembayaran pesanan agar e-tiket terbit, update jadwal konser (validasi, terbitkan, ubah venue, catat audit), dan layanan pelanggan lewat kotak laporan pembeli.",
                     onSelect = {
                         viewModel.switchRole(UserRole.ADMIN)
                         onSwitchToAdmin()
@@ -200,12 +208,34 @@ fun DemoAccountScreen(
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Buka Panel Admin Kelola Konser", color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("Buka Panel Admin Update Jadwal", color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = { confirmReset = true },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Reset Data Demo ke Awal", color = MutedSlate)
                         }
                     }
                 }
             }
         }
+    }
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text("Reset data demo?") },
+            text = { Text("Semua pesanan, pembayaran, perubahan jadwal, dan laporan yang tersimpan di perangkat ini dihapus dan kembali ke data contoh awal.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.resetDemoData()
+                    confirmReset = false
+                    onSwitchToAudience()
+                }) { Text("Ya, reset") }
+            },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Batal") } }
+        )
     }
 }
 

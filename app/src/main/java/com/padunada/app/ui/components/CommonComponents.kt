@@ -52,6 +52,7 @@ import com.padunada.app.ui.theme.CreamBackground
 import com.padunada.app.ui.theme.DeepTeal
 import com.padunada.app.ui.theme.DeepTealDark
 import com.padunada.app.ui.theme.LightTeal
+import com.padunada.app.ui.theme.MintTint
 import com.padunada.app.ui.theme.MutedSlate
 import com.padunada.app.ui.theme.OrangeSoftTint
 import com.padunada.app.ui.theme.RestrictedViewAmber
@@ -240,6 +241,19 @@ fun ReportStatusBadge(status: ReportStatus, modifier: Modifier = Modifier) {
 }
 
 @Composable
+fun PaymentStatusBadge(status: com.padunada.app.model.PaymentStatus, modifier: Modifier = Modifier) {
+    val (fg, bg) = when (status) {
+        com.padunada.app.model.PaymentStatus.AWAITING_PAYMENT -> StatusDraftFg to StatusDraftBg
+        com.padunada.app.model.PaymentStatus.AWAITING_VALIDATION -> StatusClarificationFg to StatusClarificationBg
+        com.padunada.app.model.PaymentStatus.PAID -> StatusPublishedFg to StatusPublishedBg
+        com.padunada.app.model.PaymentStatus.REJECTED -> StatusCancelledFg to StatusCancelledBg
+        com.padunada.app.model.PaymentStatus.EXPIRED -> StatusDraftFg to StatusDraftBg
+        com.padunada.app.model.PaymentStatus.CANCELLED -> StatusPostponedFg to StatusPostponedBg
+    }
+    SemanticTagBadge(text = status.label, fgColor = fg, bgColor = bg, modifier = modifier)
+}
+
+@Composable
 fun TicketAvailabilityBadge(
     status: TicketAvailabilityStatus,
     modifier: Modifier = Modifier
@@ -250,6 +264,7 @@ fun TicketAvailabilityBadge(
         TicketAvailabilityStatus.SOLD_OUT -> SoldOutDark to SoldOutLightBg
         TicketAvailabilityStatus.DETAILS_COMING_SOON -> StatusDraftFg to StatusDraftBg
         TicketAvailabilityStatus.ARCHIVE_SIMULATION -> DeepTeal to LightTeal.copy(alpha = 0.3f)
+        TicketAvailabilityStatus.CHECK_OFFICIAL -> DeepTeal to MintTint
     }
     SemanticTagBadge(text = status.label, fgColor = fg, bgColor = bg, modifier = modifier)
 }
@@ -274,8 +289,42 @@ fun WheelchairAccessBadge(modifier: Modifier = Modifier) {
     )
 }
 
+/**
+ * Banner venue: ilustrasi GPT Image per jenis venue + panggung ([ConcertArt.venueBanner]), dengan
+ * selubung gradasi tipis atas–bawah agar badge dan teks putih di atasnya tetap terbaca.
+ */
 @Composable
 fun StageIllustrationBanner(
+    stageConfig: StageConfig,
+    venueFamily: VenueFamily,
+    modifier: Modifier = Modifier,
+    highlightColor: Color = VibrantOrange
+) {
+    Box(modifier = modifier.fillMaxWidth()) {
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(ConcertArt.venueBanner(venueFamily, stageConfig)),
+            contentDescription = null,
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = Modifier.matchParentSize()
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to DeepTealDark.copy(alpha = 0.45f),
+                        0.35f to Color.Transparent,
+                        0.7f to Color.Transparent,
+                        1f to DeepTealDark.copy(alpha = 0.5f)
+                    )
+                )
+        )
+    }
+}
+
+/** Ilustrasi panggung yang digambar kode (cadangan; tidak lagi dipakai bila gambar tersedia). */
+@Composable
+fun StageIllustrationCanvas(
     stageConfig: StageConfig,
     venueFamily: VenueFamily,
     modifier: Modifier = Modifier,

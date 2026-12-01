@@ -36,12 +36,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -50,6 +52,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -88,6 +93,24 @@ fun SpatialFloorPlanCanvas(
     val textMeasurer = rememberTextMeasurer()
 
     Column(modifier = modifier.fillMaxWidth()) {
+        // Petunjuk interaksi di luar kanvas agar tidak menutupi panggung atau zona.
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.ZoomIn,
+                contentDescription = null,
+                tint = DeepTeal,
+                modifier = Modifier.size(14.dp)
+            )
+            Spacer(modifier = Modifier.width(5.dp))
+            Text(
+                text = "Cubiti/geser untuk zoom • Ketuk zona",
+                style = MaterialTheme.typography.labelSmall,
+                color = DeepTeal
+            )
+        }
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = DeepTealDark,
@@ -150,8 +173,8 @@ fun SpatialFloorPlanCanvas(
                         scale(scaleX = scale, scaleY = scale, pivot = Offset(w / 2f, h / 2f))
                     }) {
                         drawVenueShell(venueFamily = venueFamily, w = w, h = h)
-                        drawStageShape(stageConfig = stageConfig, w = w, h = h, textMeasurer = textMeasurer)
 
+                        val stageRects = stageBounds(stageConfig, w, h)
                         categories.forEach { cat ->
                             val isSelected = cat.id == selectedCategoryId
                             drawZoneBlock(
@@ -159,37 +182,12 @@ fun SpatialFloorPlanCanvas(
                                 isSelected = isSelected,
                                 w = w,
                                 h = h,
-                                textMeasurer = textMeasurer
+                                textMeasurer = textMeasurer,
+                                avoidRects = stageRects
                             )
                         }
-                    }
-                }
-
-                // Top-left spatial hint pill
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = DeepTeal.copy(alpha = 0.9f),
-                    border = BorderStroke(1.dp, LightTeal.copy(alpha = 0.4f)),
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(10.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ZoomIn,
-                            contentDescription = null,
-                            tint = CreamBackground,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = "Cubiti/geser untuk zoom • Ketuk zona",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = CreamBackground
-                        )
+                        // Panggung digambar terakhir: titik acuan arah pandang selalu terlihat.
+                        drawStageShape(stageConfig = stageConfig, w = w, h = h, textMeasurer = textMeasurer)
                     }
                 }
 
@@ -406,12 +404,31 @@ private fun DrawScope.drawStageShape(
     }
 }
 
+/** Bidang panggung per konfigurasi; harus sama dengan geometri di [drawStageShape]. */
+private fun stageBounds(stageConfig: StageConfig, w: Float, h: Float): List<Rect> = when (stageConfig) {
+    StageConfig.STAGE_360 -> {
+        val r = minOf(w, h) * 0.13f * 1.24f
+        listOf(Rect(center = Offset(w * 0.5f, h * 0.5f), radius = r))
+    }
+    StageConfig.CATWALK_B_STAGE -> listOf(
+        Rect(Offset(w * 0.30f, h * 0.08f), Size(w * 0.40f, h * 0.11f)),
+        Rect(Offset(w * 0.46f, h * 0.18f), Size(w * 0.08f, h * 0.22f)),
+        Rect(center = Offset(w * 0.5f, h * 0.42f), radius = minOf(w, h) * 0.06f)
+    )
+    StageConfig.MULTI_STAGE -> listOf(
+        Rect(Offset(w * 0.14f, h * 0.10f), Size(w * 0.30f, h * 0.11f)),
+        Rect(Offset(w * 0.56f, h * 0.10f), Size(w * 0.30f, h * 0.11f))
+    )
+    else -> listOf(Rect(Offset(w * 0.28f, h * 0.08f), Size(w * 0.44f, h * 0.12f)))
+}
+
 private fun DrawScope.drawZoneBlock(
     cat: TicketCategory,
     isSelected: Boolean,
     w: Float,
     h: Float,
-    textMeasurer: TextMeasurer
+    textMeasurer: TextMeasurer,
+    avoidRects: List<Rect>
 ) {
     val left = cat.zoneNormX * w
     val top = cat.zoneNormY * h
@@ -449,20 +466,73 @@ private fun DrawScope.drawZoneBlock(
         isSelected -> "✓ "
         else -> ""
     }
-    val label = "$prefix${cat.name}"
+    // Zona sempit: buang keterangan dalam kurung (status terbatas/kursi roda sudah tampak dari warna garis)
+    // supaya kata tidak terpotong di tengah.
+    val isNarrow = zw < 120.dp.toPx()
+    val baseName = if (isNarrow) cat.name.replace(Regex("\\s*\\(.*?\\)"), "").trim() else cat.name
+    val label = "$prefix$baseName"
     val labelColor = if (cat.isSoldOut || isSelected) Color.White else CharcoalText
+    val pad = if (isNarrow) 2.dp.toPx() else 4.dp.toPx()
+
+    // Panggung yang menembus zona (mis. catwalk di tengah pit) memotong ruang label. Label ditaruh di
+    // rentang horizontal terlebar yang tidak tertutup panggung.
+    val zoneRect = Rect(Offset(left, top), Size(zw, zh))
+    val blockers = avoidRects.filter { it.overlaps(zoneRect) }.sortedBy { it.left }
+    var labelLeft = left + pad
+    var labelRight = left + zw - pad
+    if (blockers.isNotEmpty()) {
+        var cursor = left + pad
+        var bestStart = cursor
+        var bestEnd = cursor
+        blockers.forEach { b ->
+            val end = b.left - pad
+            if (end - cursor > bestEnd - bestStart) {
+                bestStart = cursor
+                bestEnd = end
+            }
+            cursor = maxOf(cursor, b.right + pad)
+        }
+        if (left + zw - pad - cursor > bestEnd - bestStart) {
+            bestStart = cursor
+            bestEnd = left + zw - pad
+        }
+        if (bestEnd - bestStart >= 40.dp.toPx()) {
+            labelLeft = bestStart
+            labelRight = bestEnd
+        }
+    }
+
+    val maxTextWidth = (labelRight - labelLeft).toInt().coerceAtLeast(1)
+    val maxTextHeight = (zh - pad * 2).coerceAtLeast(1f)
+    val lineHeightPx = 13.sp.toPx()
+    // Label dibungkus di dalam ruang yang tersedia; zona sempit (mis. balkon samping) mendapat lebih banyak baris.
+    val maxLines = (maxTextHeight / lineHeightPx).toInt().coerceIn(1, 3)
     val measured = textMeasurer.measure(
         text = label,
         style = TextStyle(
             fontFamily = PlusJakartaSansFontFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = 10.sp,
-            color = labelColor
-        )
+            fontSize = if (isNarrow) 8.sp else 10.sp,
+            color = labelColor,
+            textAlign = TextAlign.Center
+        ),
+        overflow = TextOverflow.Ellipsis,
+        maxLines = maxLines,
+        constraints = Constraints(maxWidth = maxTextWidth)
     )
-    val textX = left + (zw - measured.size.width).coerceAtLeast(8f) / 2f
-    val textY = top + (zh - measured.size.height).coerceAtLeast(4f) / 2f
-    drawText(measured, topLeft = Offset(textX, textY))
+    val textW = measured.size.width.toFloat()
+    val textH = measured.size.height.toFloat()
+    val textX = labelLeft + (labelRight - labelLeft - textW) / 2f
+    val centeredY = top + (zh - textH) / 2f
+    // Masih tertimpa (mis. panggung 360° di tengah ring): turunkan ke bawah zona.
+    val textY = if (avoidRects.any { it.overlaps(Rect(Offset(textX, centeredY), Size(textW, textH))) }) {
+        top + zh - textH - pad
+    } else {
+        centeredY
+    }
+    clipRect(left = left, top = top, right = left + zw, bottom = top + zh) {
+        drawText(measured, topLeft = Offset(textX, textY))
+    }
 }
 
 /**
