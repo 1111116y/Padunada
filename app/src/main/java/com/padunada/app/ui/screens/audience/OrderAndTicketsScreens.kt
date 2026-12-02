@@ -71,6 +71,7 @@ import com.padunada.app.model.PaymentStatus
 import com.padunada.app.model.TicketUnitType
 import com.padunada.app.ui.components.EditorialStatusBadge
 import com.padunada.app.ui.components.PadunadaTopBar
+import com.padunada.app.ui.components.PaymentInstructions
 import com.padunada.app.ui.components.PaymentStatusBadge
 import com.padunada.app.ui.components.QrCodeCanvas
 import com.padunada.app.ui.components.ReportStatusBadge
@@ -395,7 +396,6 @@ fun OrderConfirmationScreen(
                     )
                     HorizontalDivider(color = SubtleOutline, modifier = Modifier.padding(vertical = 10.dp))
                     SummaryRow("Metode", order.paymentMethod.label)
-                    SummaryRow(order.paymentMethod.destinationLabel, order.paymentMethod.destination)
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -410,6 +410,18 @@ fun OrderConfirmationScreen(
                         )
                     }
                 }
+            }
+
+            if (canSubmit) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    "Cara Bayar",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = DeepTeal,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                PaymentInstructions(method = order.paymentMethod, orderCode = order.orderCode)
             }
 
             if (canSubmit && order.paymentDueAtMillis != null) {
@@ -644,7 +656,7 @@ private fun PaymentMethodOption(method: PaymentMethod, selected: Boolean, onClic
             Spacer(modifier = Modifier.width(6.dp))
             Column {
                 Text(method.label, style = MaterialTheme.typography.titleSmall, color = DeepTeal)
-                Text(method.destination, style = MaterialTheme.typography.bodySmall, color = MutedSlate)
+                Text(method.destinationFor(), style = MaterialTheme.typography.bodySmall, color = MutedSlate)
             }
         }
     }

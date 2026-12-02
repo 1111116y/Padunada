@@ -347,7 +347,7 @@ fun AdminPaymentDetailScreen(
                             Text("Pembeli belum mengirim bukti bayar. Pesanan menunggu pembayaran.", style = MaterialTheme.typography.bodySmall, color = MutedSlate)
                         } else {
                             DetailRow("Metode", order.paymentMethod.label)
-                            DetailRow("Tujuan", order.paymentMethod.destination)
+                            DetailRow("Tujuan", order.paymentMethod.destinationFor(order.orderCode))
                             DetailRow("Nama pengirim", order.payerName)
                             DetailRow("Nominal dibayar", formatRupiah(order.paidAmount))
                             DetailRow("Referensi", order.paymentReference)
