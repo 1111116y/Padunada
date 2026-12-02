@@ -400,6 +400,71 @@ class PadunadaRepository(
         persist()
     }
 
+    // ============================== Profil ==============================
+
+    /** Akun contoh dibuat ulang setiap aplikasi dibuka, jadi tidak bisa dihapus. */
+    fun isDemoAccount(accountId: String?): Boolean = PadunadaSeedData.demoAccounts.any { it.id == accountId }
+
+    /** Ubah nama tampilan akun yang sedang masuk. Pesanan lama tetap memakai nama saat dipesan. */
+    fun updateProfileName(name: String): AuthResult {
+        val account = _currentAccount.value ?: return AuthResult.Failure("Anda belum masuk.")
+        val trimmed = name.trim().replace(Regex("\\s+"), " ")
+        if (trimmed.length < 2) return AuthResult.Failure("Isi nama lengkap Anda.")
+        if (trimmed.length > MAX_NAME_LENGTH) return AuthResult.Failure("Nama maksimal $MAX_NAME_LENGTH karakter.")
+        val updated = account.copy(name = trimmed)
+        _accounts.update { list -> list.map { if (it.id == account.id) updated else it } }
+        _currentAccount.value = updated
+        persist()
+        return AuthResult.Success(updated, isNewAccount = false)
+    }
+
+    /**
+     * Cek kata sandi lama dan syarat sandi baru TANPA mengubah state (aman di thread latar).
+     * null = boleh diganti; lanjutkan dengan [applyNewPassword] di thread utama.
+     */
+    fun checkPasswordChange(current: String, new: String): String? {
+        val account = _currentAccount.value ?: return "Anda belum masuk."
+        val salt = account.passwordSalt
+        val hash = account.passwordHash
+        if (salt == null || hash == null) return "Akun ini masuk lewat ${account.provider.label}, tanpa kata sandi."
+        if (!PasswordHasher.verify(current, salt, hash)) return "Kata sandi saat ini salah."
+        if (current == new) return "Kata sandi baru harus berbeda dari yang lama."
+        return AuthRules.passwordProblem(new)
+    }
+
+    /** Simpan kata sandi baru (hash dihitung di thread latar). Panggil di thread utama. */
+    fun applyNewPassword(salt: String, hash: String): AuthResult {
+        val account = _currentAccount.value ?: return AuthResult.Failure("Anda belum masuk.")
+        if (account.passwordHash == null) return AuthResult.Failure("Akun ini tidak memakai kata sandi.")
+        val updated = account.copy(passwordSalt = salt, passwordHash = hash)
+        _accounts.update { list -> list.map { if (it.id == account.id) updated else it } }
+        _currentAccount.value = updated
+        persist()
+        return AuthResult.Success(updated, isNewAccount = false)
+    }
+
+    /**
+     * Hapus akun yang sedang masuk beserta pesanan dan laporannya di perangkat ini, kembalikan kursi/kuota
+     * yang masih ditahan pesanannya, lalu keluar. Akun contoh dan akun Admin tidak bisa dihapus.
+     */
+    fun deleteCurrentAccount(): AuthResult {
+        val account = _currentAccount.value ?: return AuthResult.Failure("Anda belum masuk.")
+        if (isDemoAccount(account.id)) return AuthResult.Failure("Akun contoh tidak bisa dihapus.")
+        if (account.role == UserRole.ADMIN) return AuthResult.Failure("Akun Admin tidak bisa dihapus dari aplikasi.")
+        val owned = _orders.value.filter { ownerOf(it) == account.id }
+        owned.forEach { releaseInventory(it) }
+        val ownedCodes = owned.map { it.orderCode }.toSet()
+        _orders.update { list -> list.filter { it.orderCode !in ownedCodes } }
+        _reports.update { list -> list.filter { ownerOf(it) != account.id } }
+        if (_activeDraft.value != null) _activeDraft.value = null
+        _accounts.update { list -> list.filter { it.id != account.id } }
+        _currentAccount.value = null
+        _currentRole.value = UserRole.AUDIENCE
+        _otp.value = null
+        persist()
+        return AuthResult.Success(account, isNewAccount = false)
+    }
+
     /** Kembalikan semua data ke data contoh awal dan hapus data tersimpan. */
     fun resetDemoData() {
         // Menghapus pesanan & laporan semua akun di perangkat: hanya Admin (atau tanpa sesi, mis. tes).
@@ -914,6 +979,8 @@ class PadunadaRepository(
         /** Lama waktu pembeli mengirim bukti bayar sebelum kursi dilepas. */
         const val PAYMENT_WINDOW_MINUTES = 15
         const val PAYMENT_WINDOW_MILLIS = PAYMENT_WINDOW_MINUTES * 60_000L
+        /** Batas panjang nama profil. */
+        const val MAX_NAME_LENGTH = 60
     }
 
     /**

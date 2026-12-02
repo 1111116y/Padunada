@@ -55,6 +55,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.padunada.app.model.UserRole
+import com.padunada.app.ui.screens.account.AccountInfoDoc
+import com.padunada.app.ui.screens.account.AccountInfoScreen
 import com.padunada.app.ui.screens.account.DemoAccountScreen
 import com.padunada.app.ui.screens.account.LoginScreen
 import com.padunada.app.ui.screens.admin.AdminHandleReportScreen
@@ -107,6 +109,7 @@ object PadunadaRoutes {
     const val REPORT_ISSUE = "report-issue/{orderCode}"
     const val BUYER_REPORT_DETAIL = "buyer-report/{reportId}"
     const val DEMO_ACCOUNT = "demo-account"
+    const val ACCOUNT_INFO = "account-info/{doc}"
     const val ADMIN_INBOX = "admin-inbox"
     const val ADMIN_HANDLE_REPORT = "admin-handle-report/{reportId}"
     const val ADMIN_MANAGE_CONCERTS = "admin-manage-concerts"
@@ -134,6 +137,7 @@ object PadunadaRoutes {
     fun orderConfirmation(orderCode: String) = "order-confirmation/${Uri.encode(orderCode)}"
     fun eTicketDetail(orderCode: String) = "e-ticket/${Uri.encode(orderCode)}"
     fun reportIssue(orderCode: String) = "report-issue/${Uri.encode(orderCode)}"
+    fun accountInfo(doc: String) = "account-info/${Uri.encode(doc)}"
     fun buyerReportDetail(reportId: String) = "buyer-report/${Uri.encode(reportId)}"
     fun adminHandleReport(reportId: String) = "admin-handle-report/${Uri.encode(reportId)}"
     fun adminPaymentDetail(orderCode: String) = "admin-payment/${Uri.encode(orderCode)}"
@@ -245,6 +249,23 @@ private fun PadunadaAppContent(viewModel: PadunadaViewModel) {
     val activeBottomItems = if (currentRole == UserRole.ADMIN) adminBottomItems else audienceBottomItems
     val showBottomBar = currentRoute in activeBottomItems.map { it.route }
 
+    /**
+     * Pindah ke tab bawah [route] (Jelajah, Band, Tiket Saya, Akun, atau tab Admin) dari mana pun —
+     * tombol tab, tombol akun di bilah atas, atau menu di halaman Akun. Isi tab lama disimpan dan isi
+     * tab tujuan dipulihkan. Membuka tab lewat navigate() biasa akan menumpuknya di atas tab aktif,
+     * sehingga tab itu kemudian "terbawa" (mis. tab Band malah menampilkan Akun).
+     */
+    fun switchTab(route: String) {
+        if (currentRoute == route) return
+        navController.navigate(route) {
+            // Akar tab peran aktif (Jelajah / Pembayaran), bukan start graf yang
+            // bisa berbeda peran setelah aplikasi dibuka ulang.
+            popUpTo(activeBottomItems.first().route) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
     Scaffold(
         containerColor = CreamBackground,
         bottomBar = {
@@ -257,19 +278,7 @@ private fun PadunadaAppContent(viewModel: PadunadaViewModel) {
                         val selected = currentRoute == item.route
                         NavigationBarItem(
                             selected = selected,
-                            onClick = {
-                                if (!selected) {
-                                    navController.navigate(item.route) {
-                                        // Akar tab peran aktif (Jelajah / Pembayaran), bukan start graf yang
-                                        // bisa berbeda peran setelah aplikasi dibuka ulang.
-                                        popUpTo(activeBottomItems.first().route) {
-                                            saveState = true
-                                        }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                }
-                            },
+                            onClick = { if (!selected) switchTab(item.route) },
                             icon = {
                                 Icon(
                                     imageVector = item.icon,
@@ -342,7 +351,7 @@ private fun PadunadaAppContent(viewModel: PadunadaViewModel) {
                         onQuickSelectZone = { concertId, categoryId ->
                             navController.navigate(PadunadaRoutes.selectTicket(concertId, categoryId))
                         },
-                        onOpenAccount = { navController.navigate(PadunadaRoutes.DEMO_ACCOUNT) }
+                        onOpenAccount = { switchTab(PadunadaRoutes.DEMO_ACCOUNT) }
                     )
                 }
 
@@ -354,7 +363,7 @@ private fun PadunadaAppContent(viewModel: PadunadaViewModel) {
                         onOpenFilter = { navController.navigate(PadunadaRoutes.FILTER) },
                         onOpenConcertDetail = { id -> navController.navigate(PadunadaRoutes.concertDetail(id)) },
                         onOpenBandProfile = { bandId -> navController.navigate(PadunadaRoutes.bandProfile(bandId)) },
-                        onOpenAccount = { navController.navigate(PadunadaRoutes.DEMO_ACCOUNT) }
+                        onOpenAccount = { switchTab(PadunadaRoutes.DEMO_ACCOUNT) }
                     )
                 }
 
@@ -364,7 +373,7 @@ private fun PadunadaAppContent(viewModel: PadunadaViewModel) {
                         viewModel = viewModel,
                         onBack = { navController.popBackStack() },
                         onOpenConcertDetail = { id -> navController.navigate(PadunadaRoutes.concertDetail(id)) },
-                        onOpenAccount = { navController.navigate(PadunadaRoutes.DEMO_ACCOUNT) }
+                        onOpenAccount = { switchTab(PadunadaRoutes.DEMO_ACCOUNT) }
                     )
                 }
 
@@ -373,7 +382,7 @@ private fun PadunadaAppContent(viewModel: PadunadaViewModel) {
                     BandDirectoryScreen(
                         viewModel = viewModel,
                         onOpenBandProfile = { bandId -> navController.navigate(PadunadaRoutes.bandProfile(bandId)) },
-                        onOpenAccount = { navController.navigate(PadunadaRoutes.DEMO_ACCOUNT) }
+                        onOpenAccount = { switchTab(PadunadaRoutes.DEMO_ACCOUNT) }
                     )
                 }
 
@@ -388,7 +397,7 @@ private fun PadunadaAppContent(viewModel: PadunadaViewModel) {
                         viewModel = viewModel,
                         onBack = { navController.popBackStack() },
                         onOpenConcertDetail = { id -> navController.navigate(PadunadaRoutes.concertDetail(id)) },
-                        onOpenAccount = { navController.navigate(PadunadaRoutes.DEMO_ACCOUNT) }
+                        onOpenAccount = { switchTab(PadunadaRoutes.DEMO_ACCOUNT) }
                     )
                 }
 
@@ -407,7 +416,7 @@ private fun PadunadaAppContent(viewModel: PadunadaViewModel) {
                             navController.navigate(PadunadaRoutes.selectTicket(concertId, catId))
                         },
                         onOpenBandProfile = { bandId -> navController.navigate(PadunadaRoutes.bandProfile(bandId)) },
-                        onOpenAccount = { navController.navigate(PadunadaRoutes.DEMO_ACCOUNT) }
+                        onOpenAccount = { switchTab(PadunadaRoutes.DEMO_ACCOUNT) }
                     )
                 }
 
@@ -425,7 +434,7 @@ private fun PadunadaAppContent(viewModel: PadunadaViewModel) {
                             navController.navigate(PadunadaRoutes.selectTicket(concertId))
                         },
                         onOpen3D = { navController.navigate(PadunadaRoutes.venue3d(concertId)) },
-                        onOpenAccount = { navController.navigate(PadunadaRoutes.DEMO_ACCOUNT) }
+                        onOpenAccount = { switchTab(PadunadaRoutes.DEMO_ACCOUNT) }
                     )
                 }
 
@@ -504,7 +513,7 @@ private fun PadunadaAppContent(viewModel: PadunadaViewModel) {
                         onOpen3D = { catId, pov ->
                             navController.navigate(PadunadaRoutes.venue3d(concertId, catId, pov = pov))
                         },
-                        onOpenAccount = { navController.navigate(PadunadaRoutes.DEMO_ACCOUNT) }
+                        onOpenAccount = { switchTab(PadunadaRoutes.DEMO_ACCOUNT) }
                     )
                 }
 
@@ -538,7 +547,7 @@ private fun PadunadaAppContent(viewModel: PadunadaViewModel) {
                                 PadunadaRoutes.venue3d(concertId, categoryId, seatId, pov = seatId != null)
                             )
                         },
-                        onOpenAccount = { navController.navigate(PadunadaRoutes.DEMO_ACCOUNT) }
+                        onOpenAccount = { switchTab(PadunadaRoutes.DEMO_ACCOUNT) }
                     )
                 }
 
@@ -552,7 +561,7 @@ private fun PadunadaAppContent(viewModel: PadunadaViewModel) {
                                 popUpTo(PadunadaRoutes.EXPLORE) { saveState = false }
                             }
                         },
-                        onOpenAccount = { navController.navigate(PadunadaRoutes.DEMO_ACCOUNT) }
+                        onOpenAccount = { switchTab(PadunadaRoutes.DEMO_ACCOUNT) }
                     )
                 }
 
@@ -601,7 +610,7 @@ private fun PadunadaAppContent(viewModel: PadunadaViewModel) {
                                 popUpTo(PadunadaRoutes.EXPLORE) { inclusive = true }
                             }
                         },
-                        onOpenAccount = { navController.navigate(PadunadaRoutes.DEMO_ACCOUNT) }
+                        onOpenAccount = { switchTab(PadunadaRoutes.DEMO_ACCOUNT) }
                     )
                 }
 
@@ -625,7 +634,7 @@ private fun PadunadaAppContent(viewModel: PadunadaViewModel) {
                         onOpenConcertDetail = { concertId ->
                             navController.navigate(PadunadaRoutes.concertDetail(concertId))
                         },
-                        onOpenAccount = { navController.navigate(PadunadaRoutes.DEMO_ACCOUNT) }
+                        onOpenAccount = { switchTab(PadunadaRoutes.DEMO_ACCOUNT) }
                     )
                 }
 
@@ -644,7 +653,7 @@ private fun PadunadaAppContent(viewModel: PadunadaViewModel) {
                                 popUpTo(PadunadaRoutes.eTicketDetail(orderCode)) { inclusive = false }
                             }
                         },
-                        onOpenAccount = { navController.navigate(PadunadaRoutes.DEMO_ACCOUNT) }
+                        onOpenAccount = { switchTab(PadunadaRoutes.DEMO_ACCOUNT) }
                     )
                 }
 
@@ -661,7 +670,7 @@ private fun PadunadaAppContent(viewModel: PadunadaViewModel) {
                         onOpenETicket = { orderCode ->
                             navController.navigate(PadunadaRoutes.eTicketDetail(orderCode))
                         },
-                        onOpenAccount = { navController.navigate(PadunadaRoutes.DEMO_ACCOUNT) }
+                        onOpenAccount = { switchTab(PadunadaRoutes.DEMO_ACCOUNT) }
                     )
                 }
 
@@ -679,9 +688,26 @@ private fun PadunadaAppContent(viewModel: PadunadaViewModel) {
                                 popUpTo(0) { inclusive = true }
                             }
                         },
-                        onOpenMyTickets = { navController.navigate(PadunadaRoutes.MY_TICKETS) },
+                        onOpenMyTickets = {
+                            switchTab(PadunadaRoutes.MY_TICKETS)
+                        },
                         onOpenSampleReport = { navController.navigate(PadunadaRoutes.buyerReportDetail("LP-002")) },
-                        onOpenAdminConcerts = { navController.navigate(PadunadaRoutes.ADMIN_MANAGE_CONCERTS) }
+                        onOpenAdminConcerts = { navController.navigate(PadunadaRoutes.ADMIN_MANAGE_CONCERTS) },
+                        onOpenBands = {
+                            switchTab(PadunadaRoutes.BANDS)
+                        },
+                        onOpenInfo = { doc -> navController.navigate(PadunadaRoutes.accountInfo(doc.key)) }
+                    )
+                }
+
+                // Bantuan, kebijakan privasi, syarat & ketentuan (dari menu Akun).
+                composable(
+                    route = PadunadaRoutes.ACCOUNT_INFO,
+                    arguments = listOf(navArgument("doc") { type = NavType.StringType })
+                ) { entry ->
+                    AccountInfoScreen(
+                        doc = AccountInfoDoc.fromKey(entry.arguments?.getString("doc")),
+                        onBack = { navController.popBackStack() }
                     )
                 }
 
@@ -693,7 +719,7 @@ private fun PadunadaAppContent(viewModel: PadunadaViewModel) {
                             navController.navigate(PadunadaRoutes.adminHandleReport(reportId))
                         },
                         onSelectTask = ::goToAdminTask,
-                        onOpenAccount = { navController.navigate(PadunadaRoutes.DEMO_ACCOUNT) }
+                        onOpenAccount = { switchTab(PadunadaRoutes.DEMO_ACCOUNT) }
                     )
                 }
 
@@ -708,7 +734,7 @@ private fun PadunadaAppContent(viewModel: PadunadaViewModel) {
                         viewModel = viewModel,
                         onBack = { navController.popBackStack() },
                         onOpenPayment = { code -> navController.navigate(PadunadaRoutes.adminPaymentDetail(code)) },
-                        onOpenAccount = { navController.navigate(PadunadaRoutes.DEMO_ACCOUNT) }
+                        onOpenAccount = { switchTab(PadunadaRoutes.DEMO_ACCOUNT) }
                     )
                 }
 
@@ -723,7 +749,7 @@ private fun PadunadaAppContent(viewModel: PadunadaViewModel) {
                             navController.navigate(PadunadaRoutes.adminValidateSchedule(concertId))
                         },
                         onSelectTask = ::goToAdminTask,
-                        onOpenAccount = { navController.navigate(PadunadaRoutes.DEMO_ACCOUNT) }
+                        onOpenAccount = { switchTab(PadunadaRoutes.DEMO_ACCOUNT) }
                     )
                 }
 
@@ -733,7 +759,7 @@ private fun PadunadaAppContent(viewModel: PadunadaViewModel) {
                         viewModel = viewModel,
                         onOpenPayment = { code -> navController.navigate(PadunadaRoutes.adminPaymentDetail(code)) },
                         onSelectTask = ::goToAdminTask,
-                        onOpenAccount = { navController.navigate(PadunadaRoutes.DEMO_ACCOUNT) }
+                        onOpenAccount = { switchTab(PadunadaRoutes.DEMO_ACCOUNT) }
                     )
                 }
 
@@ -748,7 +774,7 @@ private fun PadunadaAppContent(viewModel: PadunadaViewModel) {
                         viewModel = viewModel,
                         onBack = { navController.popBackStack() },
                         onOpenReport = { reportId -> navController.navigate(PadunadaRoutes.adminHandleReport(reportId)) },
-                        onOpenAccount = { navController.navigate(PadunadaRoutes.DEMO_ACCOUNT) }
+                        onOpenAccount = { switchTab(PadunadaRoutes.DEMO_ACCOUNT) }
                     )
                 }
 
@@ -768,7 +794,7 @@ private fun PadunadaAppContent(viewModel: PadunadaViewModel) {
                         concertId = concertId,
                         viewModel = viewModel,
                         onBack = { navController.popBackStack() },
-                        onOpenAccount = { navController.navigate(PadunadaRoutes.DEMO_ACCOUNT) }
+                        onOpenAccount = { switchTab(PadunadaRoutes.DEMO_ACCOUNT) }
                     )
                 }
             }

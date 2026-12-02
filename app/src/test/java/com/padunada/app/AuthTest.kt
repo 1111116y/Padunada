@@ -254,4 +254,75 @@ class AuthTest {
         // Pesanan contoh (seed) tidak ikut diambil.
         assertTrue(r.orders.value.filter { it.buyerName == "Raka Pratama" }.all { it.buyerAccountId == null })
     }
+
+    @Test
+    fun profileNameCanBeEditedAndSurvivesRestart() {
+        val store = InMemoryStateStore()
+        val r = repo(store)
+        r.registerWithEmail("Ayu Lestari", "ayu@contoh.id", "sandiku123").ok()
+        assertEquals("Isi nama lengkap Anda.", r.updateProfileName(" A ").fail())
+        assertEquals("Ayu Putri Lestari", r.updateProfileName("  Ayu   Putri Lestari ").ok().name)
+        assertEquals("Ayu Putri Lestari", r.currentAccount.value!!.name)
+        val again = repo(store)
+        assertEquals("Ayu Putri Lestari", again.currentAccount.value!!.name)
+        assertEquals("Ayu Putri Lestari", again.accounts.value.first { it.email == "ayu@contoh.id" }.name)
+    }
+
+    @Test
+    fun passwordChangeNeedsTheCurrentPassword() {
+        val r = repo()
+        r.registerWithEmail("Ayu Lestari", "ayu@contoh.id", "sandiku123").ok()
+        assertEquals("Kata sandi saat ini salah.", r.checkPasswordChange("salah1234", "baru12345"))
+        assertEquals("Kata sandi baru harus berbeda dari yang lama.", r.checkPasswordChange("sandiku123", "sandiku123"))
+        assertNotNull(r.checkPasswordChange("sandiku123", "pendek1"))
+        assertNull(r.checkPasswordChange("sandiku123", "baru12345"))
+        val salt = PasswordHasher.newSalt()
+        r.applyNewPassword(salt, PasswordHasher.hash("baru12345", salt)).ok()
+        r.logout()
+        assertEquals("Email atau kata sandi salah.", r.loginWithEmail("ayu@contoh.id", "sandiku123").fail())
+        r.loginWithEmail("ayu@contoh.id", "baru12345").ok()
+        // Akun tanpa kata sandi (Google) tidak bisa "ganti sandi".
+        r.logout()
+        r.loginWithGoogle("sekar.ayu@gmail.com", "Sekar Ayu", verified = true).ok()
+        assertTrue(r.checkPasswordChange("apa1234567", "baru12345")!!.contains("Google"))
+    }
+
+    @Test
+    fun deletingAccountRemovesItsDataAndReturnsSeats() {
+        val store = InMemoryStateStore()
+        val r = repo(store)
+        val ayu = r.registerWithEmail("Ayu Lestari", "ayu@contoh.id", "sandiku123").ok()
+        val concert = r.concerts.value.first { it.isOrderable && it.categories.any { c -> c.seats.isEmpty() && !c.isSoldOut } }
+        val cat = concert.categories.first { it.seats.isEmpty() && !it.isSoldOut }
+        val quotaBefore = cat.remainingQuota
+        val order = r.confirmSimulatedOrder(OrderDraft(concert.id, cat.id, quantity = 1), PaymentMethod.BANK_TRANSFER)!!
+        r.submitBuyerReport(order.orderCode, "Pembayaran", "Uji", "Deskripsi laporan uji")
+        val otherOrders = r.orders.value.count { r.ownerOf(it) != ayu.id }
+
+        r.deleteCurrentAccount().ok()
+
+        assertNull(r.currentAccount.value)
+        assertTrue(r.accounts.value.none { it.id == ayu.id })
+        assertTrue(r.orders.value.none { r.ownerOf(it) == ayu.id })
+        assertTrue(r.reports.value.none { r.ownerOf(it) == ayu.id })
+        assertEquals("pesanan akun lain tidak ikut terhapus", otherOrders, r.orders.value.size)
+        val catAfter = r.concerts.value.first { it.id == concert.id }.categories.first { it.id == cat.id }
+        assertEquals(quotaBefore, catAfter.remainingQuota)
+        // Tetap terhapus setelah aplikasi dibuka ulang, dan email bisa dipakai mendaftar lagi.
+        val again = repo(store)
+        assertTrue(again.accounts.value.none { it.id == ayu.id })
+        assertNotEquals(ayu.id, again.registerWithEmail("Ayu Lestari", "ayu@contoh.id", "sandiku123").ok().id)
+    }
+
+    @Test
+    fun demoAndAdminAccountsCannotBeDeleted() {
+        val r = repo()
+        r.loginDemo(PadunadaSeedData.DEMO_AUDIENCE_ID).ok()
+        assertTrue(r.deleteCurrentAccount().fail().contains("contoh"))
+        assertNotNull(r.currentAccount.value)
+        r.logout()
+        r.loginDemo(PadunadaSeedData.DEMO_ADMIN_ID).ok()
+        assertNotNull(r.deleteCurrentAccount().fail())
+        assertEquals(PadunadaSeedData.DEMO_ADMIN_ID, r.currentAccount.value!!.id)
+    }
 }
