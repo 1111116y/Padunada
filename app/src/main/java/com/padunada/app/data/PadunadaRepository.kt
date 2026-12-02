@@ -183,7 +183,7 @@ class PadunadaRepository(
 
     private fun withDemoAccounts(saved: List<UserAccount>): List<UserAccount> {
         val ids = saved.map { it.id }.toSet()
-        return PadunadaSeedData.demoAccounts.filter { it.id !in ids } + saved
+        return PadunadaSeedData.builtInAccounts.filter { it.id !in ids } + saved
     }
 
     /** Pemilik laporan: akun pelapor, atau akun penonton demo untuk laporan contoh atas nama Raka. */
