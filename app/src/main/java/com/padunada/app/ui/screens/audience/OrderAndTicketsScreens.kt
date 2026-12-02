@@ -678,7 +678,9 @@ fun MyTicketsScreen(
             title = "Tiket Saya",
             showBack = false,
             currentRole = currentRole,
-            onOpenAccount = onOpenAccount
+            onOpenAccount = onOpenAccount,
+            // Akun sudah ada di navbar bawah.
+            showAccountButton = false
         )
 
         LazyColumn(

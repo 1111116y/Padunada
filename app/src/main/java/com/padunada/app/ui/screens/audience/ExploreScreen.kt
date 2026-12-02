@@ -104,7 +104,9 @@ fun ExploreScreen(
         PadunadaTopBar(
             showLogo = true,
             currentRole = currentRole,
-            onOpenAccount = onOpenAccount
+            onOpenAccount = onOpenAccount,
+            // Akun sudah ada di navbar bawah; ikon profil di Jelajah tidak perlu.
+            showAccountButton = false
         )
 
         LazyColumn(

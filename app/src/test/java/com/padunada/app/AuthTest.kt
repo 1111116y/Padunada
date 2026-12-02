@@ -325,4 +325,21 @@ class AuthTest {
         assertNotNull(r.deleteCurrentAccount().fail())
         assertEquals(PadunadaSeedData.DEMO_ADMIN_ID, r.currentAccount.value!!.id)
     }
+
+    @Test
+    fun builtInAdminAccountIsAvailableAndProtected() {
+        val store = InMemoryStateStore()
+        val r = repo(store)
+        val admin = r.accounts.value.single { it.id == PadunadaSeedData.ADMIN_ID }
+        assertEquals(PadunadaSeedData.ADMIN_EMAIL, admin.email)
+        assertEquals(UserRole.ADMIN, admin.role)
+        assertNotNull("hanya hash yang disimpan", admin.passwordHash)
+        // Tidak bisa diambil alih lewat Google atau didaftarkan ulang.
+        assertTrue(r.loginWithGoogle(PadunadaSeedData.ADMIN_EMAIL, "Siapa Saja", verified = true).fail().contains("Admin"))
+        assertTrue(r.registerWithEmail("Siapa Saja", PadunadaSeedData.ADMIN_EMAIL, "sandiku123").fail().contains("terdaftar"))
+        assertEquals("Email atau kata sandi salah.", r.loginWithEmail(PadunadaSeedData.ADMIN_EMAIL, "tebakan123").fail())
+        // Perangkat dengan data tersimpan lama juga mendapat akun Admin ini.
+        r.registerWithEmail("Ayu Lestari", "ayu@contoh.id", "sandiku123").ok()
+        assertEquals(1, repo(store).accounts.value.count { it.id == PadunadaSeedData.ADMIN_ID })
+    }
 }

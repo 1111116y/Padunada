@@ -61,6 +61,29 @@ object PadunadaSeedData {
         )
     )
 
+    // ---- Akun Admin Padunada (bukan akun contoh) ----
+    const val ADMIN_ID = "acc-admin-padunada"
+    const val ADMIN_EMAIL = "padunada12@gmail.com"
+
+    /**
+     * Akun Admin tetap, tersedia di setiap perangkat. Hanya hash PBKDF2 kata sandinya yang disimpan di kode
+     * (kata sandi aslinya tidak pernah ditulis di repositori). Admin hanya bisa masuk lewat email + kata sandi.
+     */
+    val adminAccounts: List<UserAccount> = listOf(
+        UserAccount(
+            id = ADMIN_ID,
+            name = "Admin Padunada",
+            email = ADMIN_EMAIL,
+            passwordSalt = "019c27c39d76739e7b03b3864eac470f",
+            passwordHash = "4d1c2704cab158781d099bcc07dafb1b10720a0e177cd2b37e4c3d5773b9b891",
+            provider = AuthProvider.EMAIL,
+            role = UserRole.ADMIN
+        )
+    )
+
+    /** Semua akun bawaan yang selalu ada di perangkat: akun contoh + akun Admin. */
+    val builtInAccounts: List<UserAccount> get() = demoAccounts + adminAccounts
+
 
     /** Kolom yang tidak dicantumkan panduan sumber (lampiran md memakai tanda "—"). */
     private const val NOT_LISTED = "Belum tercantum di sumber"

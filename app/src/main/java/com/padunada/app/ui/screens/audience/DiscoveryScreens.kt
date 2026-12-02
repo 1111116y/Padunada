@@ -493,7 +493,9 @@ fun BandDirectoryScreen(
             title = "Direktori Band",
             showBack = false,
             currentRole = currentRole,
-            onOpenAccount = onOpenAccount
+            onOpenAccount = onOpenAccount,
+            // Akun sudah ada di navbar bawah.
+            showAccountButton = false
         )
 
         PrimaryTabRow(
