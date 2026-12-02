@@ -91,7 +91,9 @@ fun PadunadaTopBar(
     onBack: () -> Unit = {},
     currentRole: UserRole = UserRole.AUDIENCE,
     onOpenAccount: () -> Unit = {},
-    showLogo: Boolean = false
+    showLogo: Boolean = false,
+    /** false di halaman Akun sendiri (tombol akun di sana tidak ada gunanya). */
+    showAccountButton: Boolean = true
 ) {
     Surface(
         color = CreamBackground,
@@ -166,7 +168,7 @@ fun PadunadaTopBar(
                         )
                     }
                 }
-                Surface(
+                if (showAccountButton) Surface(
                     shape = CircleShape,
                     color = DeepTeal,
                     modifier = Modifier
@@ -181,7 +183,7 @@ fun PadunadaTopBar(
                             } else {
                                 Icons.Rounded.Person
                             },
-                            contentDescription = "Akun Demo",
+                            contentDescription = "Akun",
                             tint = CreamBackground,
                             modifier = Modifier.size(20.dp)
                         )

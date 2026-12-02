@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lapisan depan ikon adaptif: tiket Padunada di dalam zona aman 66dp, jadi utuh di bentuk ikon
+     apa pun (lingkaran, kotak membulat, squircle, tetes air) yang dipilih launcher/pengguna. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.75"
+        android:scaleY="0.75">
+        <path
+            android:fillColor="#0B3D3B"
+            android:pathData="M24,34h60a6,6 0 0,1 6,6v7a7,7 0 0,0 0,14v7a6,6 0 0,1 -6,6h-60a6,6 0 0,1 -6,-6v-7a7,7 0 0,0 0,-14v-7a6,6 0 0,1 6,-6z" />
+        <path
+            android:fillColor="#FFF8EF"
+            android:pathData="M45,45l20,-4v19h-4v-13l-12,2.5v13.5h-4z" />
+        <path
+            android:fillColor="#FFF8EF"
+            android:pathData="M39,58a5,5 0 1,0 10,0a5,5 0 1,0 -10,0z" />
+        <path
+            android:fillColor="#FF7A00"
+            android:pathData="M56,55a5,5 0 1,0 10,0a5,5 0 1,0 -10,0z" />
+    </group>
+</vector>

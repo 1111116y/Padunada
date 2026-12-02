@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Logo Padunada untuk layar pembuka (latar teal): tiket krem + not balok. Ukuran 288dp dengan isi
+     di dalam lingkaran 192dp, sesuai aturan ikon splash Android 12+; dipakai juga oleh animasi pembuka. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.8"
+        android:scaleY="0.8">
+        <path
+            android:fillColor="#FFF8EF"
+            android:pathData="M24,34h60a6,6 0 0,1 6,6v7a7,7 0 0,0 0,14v7a6,6 0 0,1 -6,6h-60a6,6 0 0,1 -6,-6v-7a7,7 0 0,0 0,-14v-7a6,6 0 0,1 6,-6z" />
+        <path
+            android:fillColor="#0B3D3B"
+            android:pathData="M45,45l20,-4v19h-4v-13l-12,2.5v13.5h-4z" />
+        <path
+            android:fillColor="#0B3D3B"
+            android:pathData="M39,58a5,5 0 1,0 10,0a5,5 0 1,0 -10,0z" />
+        <path
+            android:fillColor="#FF7A00"
+            android:pathData="M56,55a5,5 0 1,0 10,0a5,5 0 1,0 -10,0z" />
+    </group>
+</vector>

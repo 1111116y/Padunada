@@ -24,13 +24,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.padunada.app.ui.theme.CreamBackground
 import com.padunada.app.ui.theme.DeepTeal
-import com.padunada.app.ui.theme.PlusJakartaSansFontFamily
+import com.padunada.app.ui.theme.ComfortaaFontFamily
 import com.padunada.app.ui.theme.VibrantOrange
 
 /**
  * Logo resmi Padunada: siluet tiket berwarna DeepTeal (#0B3D3B) memuat dua not
  * musik terhubung (#FFF8EF dan kepala not #FF7A00), disandingkan wordmark
- * lowercase bold `padunada`.
+ * lowercase `padunada` berhuruf Comfortaa Bold.
  */
 @Composable
 fun PadunadaLogo(
@@ -146,11 +146,11 @@ fun PadunadaLogo(
         if (showWordmark) {
             Text(
                 text = "padunada",
-                fontFamily = PlusJakartaSansFontFamily,
-                fontWeight = FontWeight.ExtraBold,
+                fontFamily = ComfortaaFontFamily,
+                fontWeight = FontWeight.Bold,
                 fontSize = wordmarkSize,
                 color = tint,
-                letterSpacing = (-0.6).sp
+                letterSpacing = (-0.3).sp
             )
         }
     }

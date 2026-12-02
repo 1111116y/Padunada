@@ -88,6 +88,7 @@ import com.padunada.app.data.seed.PadunadaSeedData
 import com.padunada.app.model.UserAccount
 import com.padunada.app.ui.theme.CardSurface
 import com.padunada.app.ui.theme.CharcoalText
+import com.padunada.app.ui.theme.ComfortaaFontFamily
 import com.padunada.app.ui.theme.CreamBackground
 import com.padunada.app.ui.theme.DeepTeal
 import com.padunada.app.ui.theme.DeepTealDark
@@ -286,8 +287,8 @@ private fun LoginHeader() {
             Text(
                 "padunada",
                 color = CreamBackground,
-                fontFamily = MontserratFontFamily,
-                fontWeight = FontWeight.ExtraBold,
+                fontFamily = ComfortaaFontFamily,
+                fontWeight = FontWeight.Bold,
                 fontSize = 34.sp
             )
             Text(

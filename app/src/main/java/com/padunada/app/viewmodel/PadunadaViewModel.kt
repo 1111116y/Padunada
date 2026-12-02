@@ -124,6 +124,23 @@ class PadunadaViewModel(
 
     fun logout() = repository.logout()
 
+    // ---- Profil ----
+    fun updateProfileName(name: String): AuthResult = repository.updateProfileName(name)
+
+    /** Ganti kata sandi: verifikasi + hash di thread latar, simpan di thread utama. */
+    suspend fun changePassword(current: String, new: String): AuthResult {
+        withContext(Dispatchers.Default) { repository.checkPasswordChange(current, new) }
+            ?.let { return AuthResult.Failure(it) }
+        val salt = PasswordHasher.newSalt()
+        val hash = withContext(Dispatchers.Default) { PasswordHasher.hash(new, salt) }
+        return repository.applyNewPassword(salt, hash)
+    }
+
+    fun deleteCurrentAccount(): AuthResult = repository.deleteCurrentAccount()
+
+    /** Akun contoh (bawaan aplikasi) tidak bisa dihapus. */
+    fun isDemoAccount(): Boolean = repository.isDemoAccount(repository.currentAccount.value?.id)
+
     private val _selectedCity = MutableStateFlow("Semua")
     val selectedCity: StateFlow<String> = _selectedCity.asStateFlow()
 

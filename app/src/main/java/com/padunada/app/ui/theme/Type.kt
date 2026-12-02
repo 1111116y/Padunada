@@ -31,6 +31,9 @@ val MontserratFontFamily = variableFamily(
     FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold, FontWeight.ExtraBold, FontWeight.Black
 )
 
+/** Comfortaa: khusus wordmark `padunada` (logo, halaman masuk, animasi pembuka). */
+val ComfortaaFontFamily = variableFamily(R.font.comfortaa, FontWeight.Bold)
+
 /** Plus Jakarta Sans: teks bacaan (deskripsi, catatan, info tiket) agar tetap nyaman dibaca. */
 val PlusJakartaSansFontFamily = variableFamily(
     R.font.plus_jakarta_sans,
