@@ -3,4 +3,12 @@
         <item name="android:statusBarColor">#FFF8EF</item>
         <item name="android:navigationBarColor">#FFF8EF</item>
     </style>
+
+    <!-- Tema saat aplikasi baru dibuka: latar teal + logo sampai Compose menggambar animasi pembuka.
+         MainActivity berganti ke Theme.Padunada sebelum super.onCreate. -->
+    <style name="Theme.Padunada.Starting">
+        <item name="android:windowBackground">@drawable/splash_background</item>
+        <item name="android:statusBarColor">@color/padunada_splash</item>
+        <item name="android:navigationBarColor">@color/padunada_splash</item>
+    </style>
 </resources>

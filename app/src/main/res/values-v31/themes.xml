@@ -1,0 +1,10 @@
+<resources>
+    <!-- Android 12+: layar pembuka sistem memakai warna dan ikon yang sama dengan animasi pembuka. -->
+    <style name="Theme.Padunada.Starting" parent="Theme.Padunada">
+        <item name="android:windowBackground">@drawable/splash_background</item>
+        <item name="android:statusBarColor">@color/padunada_splash</item>
+        <item name="android:navigationBarColor">@color/padunada_splash</item>
+        <item name="android:windowSplashScreenBackground">@color/padunada_splash</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>
+    </style>
+</resources>

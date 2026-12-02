@@ -393,7 +393,8 @@ private fun ProfileCard(name: String, contact: String, providerLabel: String, on
 private fun LicensesDialog(onDismiss: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val text = remember {
-        listOf("Montserrat" to "licenses/OFL-Montserrat.txt", "Plus Jakarta Sans" to "licenses/OFL-PlusJakartaSans.txt")
+        listOf("Montserrat" to "licenses/OFL-Montserrat.txt", "Plus Jakarta Sans" to "licenses/OFL-PlusJakartaSans.txt",
+            "Comfortaa" to "licenses/OFL-Comfortaa.txt")
             .joinToString(separator = "\n\n") { (name, path) ->
                 val body = runCatching { context.assets.open(path).bufferedReader().use { it.readText() } }.getOrDefault("")
                 "— $name —\n\n$body"

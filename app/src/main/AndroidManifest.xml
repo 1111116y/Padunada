@@ -12,6 +12,7 @@
         android:theme="@style/Theme.Padunada">
         <activity
             android:name=".MainActivity"
+            android:theme="@style/Theme.Padunada.Starting"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>

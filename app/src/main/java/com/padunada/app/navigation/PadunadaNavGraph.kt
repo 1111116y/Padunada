@@ -4,6 +4,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.foundation.background
 import androidx.compose.material3.CircularProgressIndicator
 import android.net.Uri
+import android.app.Activity
+import android.graphics.drawable.ColorDrawable
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -27,6 +31,18 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import com.padunada.app.ui.components.PadunadaIntro
+import com.padunada.app.ui.components.animationsDisabled
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -137,17 +153,55 @@ fun PadunadaAppNavHost(
     viewModel: PadunadaViewModel = viewModel(factory = PadunadaViewModel.Factory)
 ) {
     val ready by viewModel.ready.collectAsState()
-    if (!ready) {
-        // Data tersimpan sedang dimuat di thread latar (biasanya sekejap).
-        Box(
-            modifier = Modifier.fillMaxSize().background(CreamBackground),
-            contentAlignment = Alignment.Center
-        ) {
-            CircularProgressIndicator(color = VibrantOrange)
-        }
-        return
+    val context = LocalContext.current
+    // Animasi pembuka diputar sekali tiap aplikasi dibuka (tidak diulang saat layar diputar),
+    // dan dilewati bila animasi sistem dimatikan.
+    var introDone by rememberSaveable { mutableStateOf(animationsDisabled(context)) }
+    val reveal = remember { Animatable(if (introDone) 1f else 0f) }
+    val scope = rememberCoroutineScope()
+    // Latar jendela (teal + logo dari tema pembuka) diganti krem setelah animasi selesai, supaya
+    // celah saat keyboard muncul atau layar berganti tidak memperlihatkan logo.
+    val view = LocalView.current
+    LaunchedEffect(introDone) {
+        if (introDone) (view.context as? Activity)?.window?.setBackgroundDrawable(ColorDrawable(CreamBackground.toArgb()))
     }
-    PadunadaAppContent(viewModel)
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (ready) {
+            // Aplikasi muncul dari balik animasi: sedikit membesar sambil tirai teal memudar.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val s = 0.94f + 0.06f * reveal.value
+                        scaleX = s
+                        scaleY = s
+                    }
+            ) {
+                PadunadaAppContent(viewModel)
+            }
+        } else if (introDone) {
+            // Data tersimpan sedang dimuat di thread latar (biasanya sekejap).
+            Box(
+                modifier = Modifier.fillMaxSize().background(CreamBackground),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(color = VibrantOrange)
+            }
+        }
+        if (!introDone) {
+            PadunadaIntro(
+                ready = ready,
+                onFinished = {
+                    scope.launch {
+                        reveal.animateTo(1f, tween(450, easing = FastOutSlowInEasing))
+                        introDone = true
+                    }
+                },
+                modifier = Modifier.graphicsLayer { alpha = 1f - reveal.value }
+            )
+        }
+    }
 }
 
 @Composable
