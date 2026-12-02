@@ -315,7 +315,8 @@ fun OrderConfirmationScreen(
     onBackToExplore: () -> Unit
 ) {
     val orders by viewModel.orders.collectAsState()
-    val order = orders.find { it.orderCode == orderCode }
+    // Pesanan akun lain tidak ditampilkan (kecuali untuk Admin).
+    val order = orders.find { it.orderCode == orderCode }?.takeIf { viewModel.canView(it) }
 
     if (order == null) {
         Box(modifier = Modifier.fillMaxSize().background(CreamBackground), contentAlignment = Alignment.Center) {
@@ -664,7 +665,9 @@ fun MyTicketsScreen(
     val currentRole by viewModel.currentRole.collectAsState()
     val allOrders by viewModel.orders.collectAsState()
     val orders = viewModel.myOrders(allOrders)
-    val reports by viewModel.reports.collectAsState()
+    val allReports by viewModel.reports.collectAsState()
+    // Hanya laporan akun ini (laporan pembeli lain hanya terlihat oleh admin).
+    val reports = viewModel.myReports(allReports)
 
     Column(
         modifier = Modifier
@@ -852,7 +855,8 @@ fun ETicketDetailScreen(
     val currentRole by viewModel.currentRole.collectAsState()
     val orders by viewModel.orders.collectAsState()
     val reports by viewModel.reports.collectAsState()
-    val order = orders.find { it.orderCode == orderCode }
+    // Pesanan akun lain tidak ditampilkan (kecuali untuk Admin).
+    val order = orders.find { it.orderCode == orderCode }?.takeIf { viewModel.canView(it) }
     val linkedReports = reports.filter { it.orderCode == orderCode }
 
     Column(
@@ -1178,7 +1182,8 @@ fun BuyerReportDetailScreen(
 ) {
     val currentRole by viewModel.currentRole.collectAsState()
     val reports by viewModel.reports.collectAsState()
-    val report = reports.find { it.reportId == reportId }
+    // Laporan akun lain tidak ditampilkan (kecuali untuk Admin).
+    val report = reports.find { it.reportId == reportId }?.takeIf { viewModel.canView(it) }
 
     Column(
         modifier = Modifier

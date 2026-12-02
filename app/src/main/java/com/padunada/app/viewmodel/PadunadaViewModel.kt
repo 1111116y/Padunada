@@ -25,6 +25,10 @@ import com.padunada.app.model.StageConfig
 import com.padunada.app.model.TicketAvailabilityStatus
 import com.padunada.app.model.TicketCategory
 import com.padunada.app.model.TicketOrder
+import com.padunada.app.data.AuthResult
+import com.padunada.app.data.OtpChallenge
+import com.padunada.app.data.PasswordHasher
+import com.padunada.app.model.UserAccount
 import com.padunada.app.model.UserRole
 import com.padunada.app.model.VenueFamily
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -87,6 +91,38 @@ class PadunadaViewModel(
     val orders: StateFlow<List<TicketOrder>> = repository.orders
     val reports: StateFlow<List<BuyerReport>> = repository.reports
     val activeDraft: StateFlow<OrderDraft?> = repository.activeDraft
+    val currentAccount: StateFlow<UserAccount?> = repository.currentAccount
+    val otp: StateFlow<OtpChallenge?> = repository.otp
+
+    // ---- Masuk / daftar ----
+    // Hanya perhitungan hash PBKDF2 yang berjalan di thread latar; semua perubahan state (akun, sesi,
+    // penyimpanan) terjadi di thread utama agar tidak berebut dengan pemroses tenggat pembayaran.
+    suspend fun registerWithEmail(name: String, email: String, password: String): AuthResult {
+        repository.validateRegistration(name, email, password)?.let { return AuthResult.Failure(it) }
+        val salt = PasswordHasher.newSalt()
+        val hash = withContext(Dispatchers.Default) { PasswordHasher.hash(password, salt) }
+        return repository.createEmailAccount(name, email, salt, hash)
+    }
+
+    suspend fun loginWithEmail(email: String, password: String): AuthResult =
+        when (val r = withContext(Dispatchers.Default) { repository.checkEmailCredentials(email, password) }) {
+            is AuthResult.Success -> repository.completeSignIn(r.account)
+            is AuthResult.Failure -> r
+        }
+
+    fun requestPhoneOtp(phone: String): AuthResult? = repository.requestPhoneOtp(phone)
+
+    fun hasPhoneAccount(phone: String): Boolean = repository.hasPhoneAccount(phone)
+
+    fun verifyPhoneOtp(phone: String, code: String, nameIfNew: String): AuthResult =
+        repository.verifyPhoneOtp(phone, code, nameIfNew)
+
+    fun loginWithGoogle(email: String, displayName: String?, verified: Boolean): AuthResult =
+        repository.loginWithGoogle(email, displayName, verified)
+
+    fun loginDemo(accountId: String): AuthResult = repository.loginDemo(accountId)
+
+    fun logout() = repository.logout()
 
     private val _selectedCity = MutableStateFlow("Semua")
     val selectedCity: StateFlow<String> = _selectedCity.asStateFlow()
@@ -149,9 +185,27 @@ class PadunadaViewModel(
         repository.expireOverduePayments()
     }
 
-    /** Pesanan milik akun demo Penonton (pesanan pembeli lain hanya terlihat oleh admin). */
-    fun myOrders(all: List<TicketOrder>): List<TicketOrder> =
-        all.filter { it.buyerName == UserRole.AUDIENCE.displayName }
+    /** Pesanan milik akun yang sedang masuk (pesanan pembeli lain hanya terlihat oleh admin). */
+    fun myOrders(all: List<TicketOrder>): List<TicketOrder> {
+        val me = repository.currentAccount.value?.id ?: return emptyList()
+        return all.filter { repository.ownerOf(it) == me }
+    }
+
+    /** Laporan milik akun yang sedang masuk. */
+    fun myReports(all: List<BuyerReport>): List<BuyerReport> {
+        val me = repository.currentAccount.value?.id ?: return emptyList()
+        return all.filter { repository.ownerOf(it) == me }
+    }
+
+    fun canUseAdmin(): Boolean = repository.canUseAdmin()
+
+    /** Pesanan/laporan boleh dilihat pemiliknya, atau Admin yang sedang memakai peran Admin. */
+    fun canView(order: TicketOrder): Boolean = repository.canView(order)
+
+    fun canView(report: BuyerReport): Boolean = repository.canView(report)
+
+    /** Pintasan skenario PDF yang merujuk data akun demo penonton. */
+    fun isDemoAudience(): Boolean = repository.currentAccount.value?.id == com.padunada.app.data.seed.PadunadaSeedData.DEMO_AUDIENCE_ID
 
     fun submitReport(
         orderCode: String,

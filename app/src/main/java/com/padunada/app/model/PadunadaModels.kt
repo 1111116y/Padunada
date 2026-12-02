@@ -315,6 +315,8 @@ data class TicketOrder(
     val statusNote: String = "",
     // ---- Pembeli & pembayaran ----
     val buyerName: String = UserRole.AUDIENCE.displayName,
+    /** Akun pemesan; null untuk pesanan lama/contoh (dikenali lewat [buyerName]). */
+    val buyerAccountId: String? = null,
     val paymentMethod: PaymentMethod = PaymentMethod.BANK_TRANSFER,
     val paymentStatus: PaymentStatus = PaymentStatus.PAID,
     /** Data yang diisi pembeli saat mengirim bukti bayar. */
@@ -355,6 +357,7 @@ data class BuyerReport(
     val orderCode: String,
     val concertTitle: String,
     val buyerName: String,
+    val buyerAccountId: String? = null,
     val category: String,
     val subject: String,
     val description: String,
@@ -372,3 +375,31 @@ data class OrderDraft(
     val assignedSeatLabels: List<String> = emptyList(),
     val quantity: Int = 1
 )
+
+/** Cara pengguna masuk. */
+enum class AuthProvider(val label: String) {
+    EMAIL("Email"),
+    PHONE("Nomor HP"),
+    GOOGLE("Google")
+}
+
+/**
+ * Akun pengguna yang tersimpan di perangkat. Kata sandi hanya disimpan sebagai hash PBKDF2 + salt.
+ * [role] menentukan tampilan awal (Penonton / Admin) setelah masuk.
+ */
+@Serializable
+data class UserAccount(
+    val id: String,
+    val name: String,
+    val email: String? = null,
+    val phone: String? = null,
+    val passwordSalt: String? = null,
+    val passwordHash: String? = null,
+    val provider: AuthProvider,
+    val role: UserRole = UserRole.AUDIENCE,
+    val createdAtMillis: Long = 0L,
+    /** Google: true bila identitas berasal dari ID token Google (Credential Manager), false bila dari pemilih akun perangkat. */
+    val googleVerified: Boolean = false
+) {
+    val contactLabel: String get() = email ?: phone ?: ""
+}

@@ -23,6 +23,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -39,6 +40,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.padunada.app.model.UserRole
 import com.padunada.app.ui.screens.account.DemoAccountScreen
+import com.padunada.app.ui.screens.account.LoginScreen
 import com.padunada.app.ui.screens.admin.AdminHandleReportScreen
 import com.padunada.app.ui.screens.admin.AdminPaymentDetailScreen
 import com.padunada.app.ui.screens.admin.AdminPaymentsScreen
@@ -71,6 +73,7 @@ import com.padunada.app.ui.theme.VibrantOrange
 import com.padunada.app.viewmodel.PadunadaViewModel
 
 object PadunadaRoutes {
+    const val LOGIN = "login"
     const val EXPLORE = "explore"
     const val SEARCH = "search"
     const val FILTER = "filter"
@@ -242,12 +245,34 @@ private fun PadunadaAppContent(viewModel: PadunadaViewModel) {
             // Peran tersimpan: admin dibuka di tab admin agar navigasi bawahnya tampil. Diingat sekali
             // supaya pergantian peran berikutnya (lewat Akun Demo) tidak membangun ulang graf navigasi.
             val startDestination = remember {
-                if (viewModel.currentRole.value == UserRole.ADMIN) PadunadaRoutes.ADMIN_PAYMENTS else PadunadaRoutes.EXPLORE
+                when {
+                    viewModel.currentAccount.value == null -> PadunadaRoutes.LOGIN
+                    viewModel.currentRole.value == UserRole.ADMIN -> PadunadaRoutes.ADMIN_PAYMENTS
+                    else -> PadunadaRoutes.EXPLORE
+                }
+            }
+            // Sesi berakhir (keluar) dari layar mana pun: kembali ke halaman masuk dan kosongkan riwayat.
+            val account by viewModel.currentAccount.collectAsState()
+            LaunchedEffect(account) {
+                if (account == null && navController.currentDestination?.route != PadunadaRoutes.LOGIN) {
+                    navController.navigate(PadunadaRoutes.LOGIN) { popUpTo(0) { inclusive = true } }
+                }
             }
             NavHost(
                 navController = navController,
                 startDestination = startDestination
             ) {
+                // Halaman masuk: email, nomor HP (OTP), atau Google.
+                composable(PadunadaRoutes.LOGIN) {
+                    LoginScreen(
+                        viewModel = viewModel,
+                        onLoggedIn = { acc ->
+                            val home = if (acc.role == UserRole.ADMIN) PadunadaRoutes.ADMIN_PAYMENTS else PadunadaRoutes.EXPLORE
+                            navController.navigate(home) { popUpTo(0) { inclusive = true } }
+                        }
+                    )
+                }
+
                 // KT 01 Jelajah
                 composable(PadunadaRoutes.EXPLORE) {
                     ExploreScreen(

@@ -31,6 +31,11 @@ android {
         versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Client ID OAuth jenis "Web application" dari Google Cloud Console, untuk Masuk dengan Google.
+        // Simpan di local.properties: padunada.google.webClientId=xxxx.apps.googleusercontent.com
+        // Kosong = tombol Google memakai pemilih akun Google di perangkat (tanpa verifikasi token).
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${localProps.getProperty("padunada.google.webClientId").orEmpty()}\"")
     }
 
     signingConfigs {
@@ -69,6 +74,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     // Alat ekspor scene untuk render foto Blender (tools/blender/photo_render.py):
@@ -96,6 +102,10 @@ dependencies {
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.kotlinx.serialization.json)
+    // Masuk dengan Google (Credential Manager)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services.auth)
+    implementation(libs.googleid)
 
     testImplementation(libs.junit)
     debugImplementation(libs.androidx.compose.ui.tooling)

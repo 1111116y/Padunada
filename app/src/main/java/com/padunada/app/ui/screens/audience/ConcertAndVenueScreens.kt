@@ -1,5 +1,9 @@
 package com.padunada.app.ui.screens.audience
 
+import com.padunada.app.ui.components.MapsLauncher
+import com.padunada.app.ui.components.VenueLocations
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -212,10 +216,15 @@ fun ConcertDetailScreen(
                                 value = "${concert.dateLabel} • ${concert.timeAndTimezone}"
                             )
                             Spacer(modifier = Modifier.height(8.dp))
+                            val mapsContext = LocalContext.current
+                            val mapsQuery = VenueLocations.mapsQuery(concert)
                             InfoLine(
                                 icon = Icons.Rounded.LocationOn,
                                 label = "Lokasi",
-                                value = "${concert.venueName}, ${concert.city} (${concert.venueFamily.label})"
+                                value = "${concert.venueName}, ${concert.city} (${concert.venueFamily.label})",
+                                actionLabel = if (mapsQuery != null) "Buka di Google Maps" else null,
+                                note = if (mapsQuery == null) "Venue simulasi — tidak ada di Google Maps" else null,
+                                onClick = mapsQuery?.let { q -> { MapsLauncher.open(mapsContext, q) } }
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             InfoLine(
@@ -636,9 +645,20 @@ private fun NoticeCard(
 private fun InfoLine(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
-    value: String
+    value: String,
+    actionLabel: String? = null,
+    note: String? = null,
+    onClick: (() -> Unit)? = null
 ) {
-    Row(verticalAlignment = Alignment.Top) {
+    Row(
+        verticalAlignment = Alignment.Top,
+        modifier = if (onClick != null) {
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClickLabel = actionLabel, role = Role.Button, onClick = onClick)
+        } else Modifier
+    ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
@@ -649,6 +669,17 @@ private fun InfoLine(
         Column {
             Text(text = label, style = MaterialTheme.typography.labelSmall, color = MutedSlate)
             Text(text = value, style = MaterialTheme.typography.bodyMedium, color = CharcoalText)
+            if (note != null) {
+                Text(text = note, style = MaterialTheme.typography.labelSmall, color = MutedSlate)
+            }
+            if (actionLabel != null) {
+                Text(
+                    text = "$actionLabel ›",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = VibrantOrange,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     }
 }
@@ -721,6 +752,26 @@ fun VenueLocationScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = CreamBackground.copy(alpha = 0.85f)
                         )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        val mapsContext = LocalContext.current
+                        val mapsQuery = VenueLocations.mapsQuery(concert)
+                        if (mapsQuery != null) {
+                            Button(
+                                onClick = { MapsLauncher.open(mapsContext, mapsQuery) },
+                                colors = ButtonDefaults.buttonColors(containerColor = VibrantOrange),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Buka di Google Maps", color = Color.White, fontWeight = FontWeight.Bold)
+                            }
+                        } else {
+                            Text(
+                                "Venue simulasi — tidak ada di Google Maps.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = CreamBackground.copy(alpha = 0.75f)
+                            )
+                        }
                     }
                 }
             }

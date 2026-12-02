@@ -16,3 +16,9 @@
 # Stack trace yang masih bisa dibaca saat ada laporan crash.
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# Credential Manager (Masuk dengan Google): penyedia Play Services dimuat lewat refleksi saat runtime.
+# Aturan dari dokumentasi Android Credential Manager untuk build yang diminifikasi.
+-if class androidx.credentials.CredentialManager
+-keep class androidx.credentials.playservices.** { *; }
+-keep class com.google.android.libraries.identity.googleid.** { *; }
