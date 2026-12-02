@@ -1,0 +1,6 @@
+# Skrip shell harus tetap LF agar bisa dijalankan di Linux (CI)
+gradlew text eol=lf
+*.sh text eol=lf
+# Skrip Windows tetap CRLF
+*.bat text eol=crlf
+*.ps1 text eol=crlf
