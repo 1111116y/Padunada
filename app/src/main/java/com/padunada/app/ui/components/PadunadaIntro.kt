@@ -18,6 +18,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -139,7 +142,8 @@ fun PadunadaIntro(
             .background(DeepTeal)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = null
+                indication = null,
+                onClickLabel = "Lewati animasi"
             ) {
                 // Lewati: lompat ke akhir animasi (tetap menunggu data siap).
                 if (time.value < INTRO_MS) scope.launch { time.snapTo(INTRO_MS) }
@@ -167,12 +171,20 @@ fun PadunadaIntro(
             modifier = Modifier.offset(y = 22.dp)
         )
 
-        Tagline(
-            visible = phase(t, TAGLINE_START, TAGLINE_END),
-            modifier = Modifier
-                .offset(y = 84.dp)
-                .padding(horizontal = 32.dp)
-        )
+        // Teks di bawah wordmark: tepi atasnya tetap 70dp di bawah tengah layar, jadi teks yang
+        // membesar (ukuran huruf sistem) memanjang ke bawah dan tidak menimpa wordmark.
+        Column(modifier = Modifier.fillMaxSize()) {
+            Spacer(modifier = Modifier.weight(1f))
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(top = 70.dp, start = 32.dp, end = 32.dp),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                Tagline(visible = phase(t, TAGLINE_START, TAGLINE_END))
+            }
+        }
     }
 }
 
@@ -181,7 +193,9 @@ fun PadunadaIntro(
 private fun TracedWordmark(trace: Float, fill: Float, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val density = LocalDensity.current
-    val textPx = with(density) { 46.sp.toPx() }
+    // Ukuran dalam dp (bukan sp): wordmark adalah gambar merek, jadi tidak ikut membesar dengan
+    // ukuran huruf sistem dan tidak keluar layar.
+    val textPx = with(density) { 46.dp.toPx() }
     val strokePx = with(density) { 1.6.dp.toPx() }
 
     // Garis huruf diambil dari font aplikasi (sama dengan logo di halaman lain).

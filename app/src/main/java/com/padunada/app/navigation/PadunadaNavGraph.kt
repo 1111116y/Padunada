@@ -169,14 +169,18 @@ fun PadunadaAppNavHost(
     Box(modifier = Modifier.fillMaxSize()) {
         if (ready) {
             // Aplikasi muncul dari balik animasi: sedikit membesar sambil tirai teal memudar.
+            val revealing = reveal.value < 1f
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer {
-                        val s = 0.94f + 0.06f * reveal.value
-                        scaleX = s
-                        scaleY = s
-                    }
+                    .then(
+                        // Lapisan skala hanya selama transisi; setelahnya aplikasi digambar tanpa lapisan tambahan.
+                        if (revealing) Modifier.graphicsLayer {
+                            val s = 0.94f + 0.06f * reveal.value
+                            scaleX = s
+                            scaleY = s
+                        } else Modifier
+                    )
             ) {
                 PadunadaAppContent(viewModel)
             }
