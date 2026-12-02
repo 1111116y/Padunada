@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -83,6 +84,7 @@ fun DemoAccountScreen(
 
     val openReportsCount = reports.count { it.status != ReportStatus.RESOLVED }
     var confirmReset by remember { mutableStateOf(false) }
+    var showLicenses by remember { mutableStateOf(false) }
     val myOrders = viewModel.myOrders(orders)
     val paymentsToValidate = orders.count { it.paymentStatus == com.padunada.app.model.PaymentStatus.AWAITING_VALIDATION }
     val draftOrClarificationCount = concerts.count {
@@ -240,10 +242,16 @@ fun DemoAccountScreen(
                         ) {
                             Text("Reset Data Demo ke Awal", color = MutedSlate)
                         }
+                        TextButton(onClick = { showLicenses = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Lisensi Sumber Terbuka", color = MutedSlate)
+                        }
                     }
                 }
             }
         }
+    }
+    if (showLicenses) {
+        LicensesDialog(onDismiss = { showLicenses = false })
     }
     if (confirmLogout) {
         AlertDialog(
@@ -378,4 +386,31 @@ private fun ProfileCard(name: String, contact: String, providerLabel: String, on
             }
         }
     }
+}
+
+/** Lisensi font terbundel (SIL Open Font License 1.1 mewajibkan teks lisensi ikut didistribusikan). */
+@Composable
+private fun LicensesDialog(onDismiss: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val text = remember {
+        listOf("Montserrat" to "licenses/OFL-Montserrat.txt", "Plus Jakarta Sans" to "licenses/OFL-PlusJakartaSans.txt")
+            .joinToString(separator = "\n\n") { (name, path) ->
+                val body = runCatching { context.assets.open(path).bufferedReader().use { it.readText() } }.getOrDefault("")
+                "— $name —\n\n$body"
+            }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Lisensi Sumber Terbuka") },
+        text = {
+            Text(
+                text,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier
+                    .height(420.dp)
+                    .verticalScroll(androidx.compose.foundation.rememberScrollState())
+            )
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Tutup") } }
+    )
 }
