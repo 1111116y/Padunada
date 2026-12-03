@@ -1037,14 +1037,14 @@ internal fun replyTemplateFor(report: BuyerReport, order: TicketOrder?): Pair<St
             PaymentStatus.PAID -> "$greeting pembayaran untuk $orderRef sudah kami terima dan e-tiket sudah terbit di menu " +
                 "Tiket Saya." to ReportStatus.RESOLVED
             PaymentStatus.REJECTED -> "$greeting pembayaran untuk $orderRef belum dapat kami terima: ${order?.paymentNote.orEmpty()} " +
-                "Kursi Anda tetap kami tahan; silakan kirim ulang bukti dari halaman pembayaran pesanan." to ReportStatus.IN_PROGRESS
+                "Kursi Anda tetap kami tahan; silakan bayar ulang lalu tekan Sudah Bayar di halaman pembayaran pesanan." to ReportStatus.IN_PROGRESS
             PaymentStatus.EXPIRED, PaymentStatus.CANCELLED -> "$greeting $orderRef sudah ${order?.paymentStatus?.label?.lowercase()} " +
                 "dan kursinya dilepas, jadi tidak ada tagihan yang perlu dibayar. Silakan buat pesanan baru bila masih ingin " +
                 "menonton." to ReportStatus.RESOLVED
-            PaymentStatus.AWAITING_VALIDATION -> "$greeting bukti bayar untuk $orderRef sudah masuk dan sedang kami cocokkan " +
+            PaymentStatus.AWAITING_VALIDATION -> "$greeting konfirmasi bayar untuk $orderRef sudah masuk dan sedang kami cocokkan " +
                 "dengan mutasi. Status akan berubah otomatis setelah selesai diperiksa." to ReportStatus.IN_PROGRESS
-            else -> "$greeting kami belum menerima bukti bayar untuk $orderRef. Silakan bayar sesuai nominal tagihan, lalu " +
-                "kirim bukti dari halaman pembayaran pesanan." to ReportStatus.IN_PROGRESS
+            else -> "$greeting kami belum menerima konfirmasi bayar untuk $orderRef. Silakan bayar sesuai nominal tagihan, lalu " +
+                "tekan Sudah Bayar di halaman pembayaran pesanan." to ReportStatus.IN_PROGRESS
         }
         "QR Code & Check-in" -> "$greeting QR pada $orderRef sudah kami periksa. Saat check-in, buka e-tiket " +
             "dari menu Tiket Saya dan naikkan kecerahan layar. Jika QR tetap tidak terbaca, balas laporan ini " +

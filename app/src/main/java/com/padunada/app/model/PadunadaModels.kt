@@ -268,8 +268,9 @@ data class Band(
 
 /** Metode pembayaran simulasi; tujuan bayar hanya contoh, bukan rekening sungguhan. */
 /**
- * Metode pembayaran. Semua nomor tujuan adalah angka dummy untuk simulasi (belum ada rekening sungguhan).
- * QRIS menampilkan kode QR; gambarnya dibaca dari `assets/payment_qr/<nama metode>.png` (mis. `qris.png`) bila ada.
+ * Metode pembayaran. Nomor tujuan Transfer Bank, Virtual Account, dan Dompet Digital adalah angka dummy.
+ * QRIS menampilkan kode QR dari `assets/payment_qr/<nama metode>.png` (mis. `qris.png`) bila ada; QRIS yang
+ * terpasang adalah QRIS statis sungguhan, jadi pembeli mengetik sendiri nominal tagihan saat membayar.
  */
 enum class PaymentMethod(
     val label: String,
@@ -300,7 +301,7 @@ enum class PaymentMethod(
     /** Ringkasan satu baris tujuan bayar, untuk pilihan metode dan detail admin. */
     fun destinationFor(orderCode: String? = null): String = when (this) {
         VIRTUAL_ACCOUNT -> if (orderCode != null) "$provider • ${numberFor(orderCode)}" else "Nomor VA khusus untuk tiap pesanan"
-        QRIS -> "Pindai kode QR • $holder"
+        QRIS -> "Pindai kode QRIS dengan aplikasi bank / dompet digital"
         else -> "$provider • ${numberFor(orderCode ?: "")} a.n. $holder"
     }
 
@@ -438,3 +439,25 @@ data class UserAccount(
 ) {
     val contactLabel: String get() = email ?: phone ?: ""
 }
+
+/** Jenis notifikasi untuk penonton. */
+enum class NotificationKind { SCHEDULE_CHANGED, CONCERT_POSTPONED, CONCERT_CANCELLED, ORDER_CANCELLED }
+
+/**
+ * Notifikasi untuk penonton: perubahan jadwal/lokasi konser, konser ditunda/dibatalkan, atau pesanan
+ * dibatalkan Admin. [accountId] null = untuk semua penonton; selain itu hanya untuk akun pemesan.
+ */
+@Serializable
+data class AudienceNotification(
+    val id: String,
+    val kind: NotificationKind,
+    val title: String,
+    val body: String,
+    val concertId: String? = null,
+    val orderCode: String? = null,
+    val accountId: String? = null,
+    val createdAtMillis: Long,
+    val createdAtLabel: String,
+    /** Akun yang sudah membuka notifikasi ini. */
+    val readBy: List<String> = emptyList()
+)

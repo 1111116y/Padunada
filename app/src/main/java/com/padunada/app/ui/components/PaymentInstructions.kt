@@ -67,14 +67,14 @@ fun PaymentInstructions(method: PaymentMethod, orderCode: String, modifier: Modi
                     shape = RoundedCornerShape(16.dp),
                     color = CardSurface,
                     border = BorderStroke(1.dp, SubtleOutline),
-                    modifier = Modifier.size(220.dp)
+                    modifier = Modifier.size(240.dp)
                 ) {
                     if (qr != null) {
                         Image(
                             bitmap = qr.asImageBitmap(),
                             contentDescription = "Kode QR pembayaran ${method.label}",
-                            filterQuality = FilterQuality.None,
-                            modifier = Modifier.padding(12.dp)
+                            filterQuality = FilterQuality.High,
+                            modifier = Modifier.padding(8.dp)
                         )
                     } else {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.background(SoftBeige)) {
@@ -99,7 +99,8 @@ fun PaymentInstructions(method: PaymentMethod, orderCode: String, modifier: Modi
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    "Pindai dengan aplikasi bank atau dompet digital • a.n. ${method.holder}",
+                    if (qr != null) "Pindai dengan aplikasi bank atau dompet digital yang mendukung QRIS, lalu ketik nominal tagihan."
+                    else "Pindai dengan aplikasi bank atau dompet digital • a.n. ${method.holder}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MutedSlate,
                     textAlign = TextAlign.Center
@@ -140,7 +141,9 @@ fun PaymentInstructions(method: PaymentMethod, orderCode: String, modifier: Modi
         }
 
         Text(
-            "Nomor dan kode di atas adalah data simulasi, bukan rekening sungguhan.",
+            if (qr != null && number == null) "Ini kode QRIS sungguhan: dana masuk ke merchant yang tampil saat dipindai. " +
+                "Periksa nama merchant dan nominal sebelum membayar."
+            else "Nomor dan kode di atas adalah data simulasi, bukan rekening sungguhan.",
             style = MaterialTheme.typography.labelSmall,
             color = MutedSlate,
             modifier = Modifier.fillMaxWidth()

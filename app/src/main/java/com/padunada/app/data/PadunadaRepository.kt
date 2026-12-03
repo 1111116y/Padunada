@@ -16,6 +16,8 @@ import com.padunada.app.model.TicketCategory
 import com.padunada.app.model.TicketOrder
 import com.padunada.app.model.TicketUnitType
 import com.padunada.app.model.AuthProvider
+import com.padunada.app.model.AudienceNotification
+import com.padunada.app.model.NotificationKind
 import com.padunada.app.model.UserAccount
 import com.padunada.app.model.UserRole
 import com.padunada.app.model.VenueFamily
@@ -59,6 +61,9 @@ class PadunadaRepository(
     private val _reports = MutableStateFlow(PadunadaSeedData.initialReports)
     val reports: StateFlow<List<BuyerReport>> = _reports.asStateFlow()
 
+    private val _notifications = MutableStateFlow<List<AudienceNotification>>(emptyList())
+    val notifications: StateFlow<List<AudienceNotification>> = _notifications.asStateFlow()
+
     // ---- Akun & sesi ----
     private val _accounts = MutableStateFlow<List<UserAccount>>(emptyList())
     val accounts: StateFlow<List<UserAccount>> = _accounts.asStateFlow()
@@ -101,6 +106,7 @@ class PadunadaRepository(
             _bands.value = if (seedChanged) mergeBandsWithSeed(snapshot.bands) else snapshot.bands
             _orders.value = snapshot.orders
             _reports.value = snapshot.reports
+            _notifications.value = snapshot.notifications
             orderCounter = snapshot.orderCounter
             reportCounter = snapshot.reportCounter
             _accounts.value = withDemoAccounts(snapshot.accounts)
@@ -174,7 +180,8 @@ class PadunadaRepository(
                 seedVersion = PadunadaSeedData.SEED_VERSION,
                 modifiedConcertIds = modifiedConcertIds.toList(),
                 accounts = _accounts.value,
-                sessionAccountId = _currentAccount.value?.id
+                sessionAccountId = _currentAccount.value?.id,
+                notifications = _notifications.value
             )
         )
     }
@@ -456,6 +463,9 @@ class PadunadaRepository(
         val ownedCodes = owned.map { it.orderCode }.toSet()
         _orders.update { list -> list.filter { it.orderCode !in ownedCodes } }
         _reports.update { list -> list.filter { ownerOf(it) != account.id } }
+        _notifications.update { list ->
+            list.filter { it.accountId != account.id }.map { n -> n.copy(readBy = n.readBy - account.id) }
+        }
         if (_activeDraft.value != null) _activeDraft.value = null
         _accounts.update { list -> list.filter { it.id != account.id } }
         _currentAccount.value = null
@@ -474,6 +484,7 @@ class PadunadaRepository(
         _bands.value = PadunadaSeedData.bands
         _orders.value = seedOrdersWithDeadlines()
         _reports.value = PadunadaSeedData.initialReports
+        _notifications.value = emptyList()
         _activeDraft.value = null
         orderCounter = 260003
         reportCounter = 3
@@ -536,8 +547,64 @@ class PadunadaRepository(
                 )
             }
         }
+        if (byAdmin) {
+            notify(
+                kind = NotificationKind.ORDER_CANCELLED,
+                title = "Pesanan ${order.orderCode} dibatalkan",
+                body = "${order.concertTitle}: pesanan Anda dibatalkan Admin Padunada. Alasan: ${reason.trim()}",
+                concertId = order.concertId,
+                orderCode = order.orderCode,
+                accountId = ownerOf(order)
+            )
+        }
         persist()
         return true
+    }
+
+    // ============================== Notifikasi penonton ==============================
+
+    private fun notify(
+        kind: NotificationKind,
+        title: String,
+        body: String,
+        concertId: String? = null,
+        orderCode: String? = null,
+        accountId: String? = null
+    ) {
+        val now = clock()
+        val n = AudienceNotification(
+            id = "ntf-$now-${_notifications.value.size}",
+            kind = kind,
+            title = title,
+            body = body,
+            concertId = concertId,
+            orderCode = orderCode,
+            accountId = accountId,
+            createdAtMillis = now,
+            createdAtLabel = nowFormatted()
+        )
+        _notifications.update { (listOf(n) + it).take(MAX_NOTIFICATIONS) }
+    }
+
+    /**
+     * Notifikasi untuk akun yang sedang masuk: yang ditujukan ke semua penonton (sejak akun dibuat)
+     * dan yang khusus untuk akun ini. Terbaru di atas.
+     */
+    fun notificationsFor(all: List<AudienceNotification>, account: UserAccount?): List<AudienceNotification> {
+        if (account == null) return emptyList()
+        return all.filter { n ->
+            if (n.accountId != null) n.accountId == account.id
+            else n.createdAtMillis >= account.createdAtMillis
+        }.sortedByDescending { it.createdAtMillis }
+    }
+
+    /** Tandai semua notifikasi akun yang sedang masuk sudah dibaca. */
+    fun markNotificationsRead() {
+        val account = _currentAccount.value ?: return
+        val mine = notificationsFor(_notifications.value, account).filter { account.id !in it.readBy }.map { it.id }.toSet()
+        if (mine.isEmpty()) return
+        _notifications.update { list -> list.map { if (it.id in mine) it.copy(readBy = it.readBy + account.id) else it } }
+        persist()
     }
 
     /** Kembalikan kursi (pilih sendiri), unit meja/sesi, dan kuota yang ditahan pesanan ke katalog. */
@@ -954,6 +1021,7 @@ class PadunadaRepository(
 
             _concerts.update { list -> list.map { if (it.id == existing.id) updated else it } }
             modifiedConcertIds += updated.id
+            notifyScheduleChanges(existing, updated)
 
             // Propagate schedule/status changes to existing user ticket orders for this concert
             _orders.update { orderList ->
@@ -975,7 +1043,54 @@ class PadunadaRepository(
         }
     }
 
+    /**
+     * Beri tahu penonton bila konser yang tampil untuk publik berubah jadwal/lokasinya, ditunda,
+     * atau dibatalkan. Perubahan pada draf yang belum terbit tidak diumumkan.
+     */
+    private fun notifyScheduleChanges(old: Concert, new: Concert) {
+        val public = setOf(EditorialStatus.PUBLISHED, EditorialStatus.POSTPONED, EditorialStatus.CANCELLED)
+        if (old.editorialStatus !in public && new.editorialStatus !in public) return
+        val title = new.title
+        when {
+            new.editorialStatus == EditorialStatus.CANCELLED && old.editorialStatus != EditorialStatus.CANCELLED ->
+                notify(
+                    NotificationKind.CONCERT_CANCELLED,
+                    "$title dibatalkan",
+                    new.statusNote.ifBlank { "Konser ini dibatalkan." } +
+                        " Cek detail konser dan kanal resmi penyelenggara untuk informasi lebih lanjut.",
+                    concertId = new.id
+                )
+            new.editorialStatus == EditorialStatus.POSTPONED && old.editorialStatus != EditorialStatus.POSTPONED ->
+                notify(
+                    NotificationKind.CONCERT_POSTPONED,
+                    "$title ditunda",
+                    new.statusNote.ifBlank { "Konser ini ditunda. Jadwal baru akan diumumkan." },
+                    concertId = new.id
+                )
+            new.editorialStatus in public -> {
+                val changes = buildList {
+                    if (old.dateLabel.trim() != new.dateLabel.trim() || old.timeAndTimezone.trim() != new.timeAndTimezone.trim()) {
+                        add("Jadwal: ${old.dateLabel} • ${old.timeAndTimezone} → ${new.dateLabel} • ${new.timeAndTimezone}")
+                    }
+                    if (old.venueName.trim() != new.venueName.trim() || old.city.trim() != new.city.trim()) {
+                        add("Lokasi: ${old.venueName}, ${old.city} → ${new.venueName}, ${new.city}")
+                    }
+                }
+                if (changes.isNotEmpty()) {
+                    notify(
+                        NotificationKind.SCHEDULE_CHANGED,
+                        "Perubahan jadwal $title",
+                        changes.joinToString("\n"),
+                        concertId = new.id
+                    )
+                }
+            }
+        }
+    }
+
     companion object {
+        /** Notifikasi yang disimpan paling banyak (terlama dibuang). */
+        const val MAX_NOTIFICATIONS = 60
         /** Lama waktu pembeli mengirim bukti bayar sebelum kursi dilepas. */
         const val PAYMENT_WINDOW_MINUTES = 15
         const val PAYMENT_WINDOW_MILLIS = PAYMENT_WINDOW_MINUTES * 60_000L

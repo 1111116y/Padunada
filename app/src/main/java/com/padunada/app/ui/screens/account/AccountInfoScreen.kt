@@ -30,8 +30,9 @@ enum class AccountInfoDoc(val key: String, val title: String, val updated: Strin
                 "Pilih konser di Jelajah, tekan Pilih Tiket, pilih kategori (atau kursi di denah), lalu ikuti ringkasan pesanan. " +
                 "Pemesanan di Padunada adalah simulasi: tidak ada uang yang ditarik.",
             "Kapan e-tiket saya terbit?" to
-                "Setelah bukti pembayaran dikirim, Admin Padunada memvalidasinya. E-tiket muncul di Tiket Saya begitu pembayaran " +
-                "dinyatakan lunas. Kirim bukti bayar sebelum batas waktu, kalau tidak kursi dilepas kembali.",
+                "Bayar sesuai petunjuk di halaman pembayaran, lalu tekan Sudah Bayar. Admin Padunada mengonfirmasi pembayaran, dan " +
+                "e-tiket muncul di Tiket Saya begitu pembayaran dinyatakan lunas. Tekan Sudah Bayar sebelum batas waktu, " +
+                "kalau tidak kursi dilepas kembali.",
             "Ada masalah dengan pesanan?" to
                 "Buka Tiket Saya, pilih pesanannya, lalu tekan Laporkan Kendala. Status dan balasan Admin bisa dilihat di " +
                 "bagian Laporan Kendala Saya.",
@@ -78,8 +79,9 @@ enum class AccountInfoDoc(val key: String, val title: String, val updated: Strin
                 "Padunada adalah aplikasi untuk menjelajah konser dan mencoba memilih kursi lewat denah serta foto venue. " +
                 "Pemesanan tiket di aplikasi ini adalah simulasi.",
             "Pesanan dan e-tiket" to
-                "Tidak ada pembayaran sungguhan yang diproses. E-tiket yang terbit di Padunada bukan tiket resmi " +
-                "penyelenggara dan tidak bisa dipakai untuk masuk ke acara.",
+                "Pembayaran lewat QRIS adalah pembayaran sungguhan ke merchant yang tertera saat kode dipindai; " +
+                "nomor Transfer Bank, Virtual Account, dan Dompet Digital masih data simulasi. " +
+                "E-tiket yang terbit di Padunada bukan tiket resmi penyelenggara dan tidak bisa dipakai untuk masuk ke acara.",
             "Jadwal dan venue" to
                 "Jadwal, harga, dan denah dapat berubah. Venue yang ditandai \"simulasi\" tidak mewakili tempat sungguhan.",
             "Akun Anda" to

@@ -203,6 +203,14 @@ class PadunadaViewModel(
     }
 
     /** Pesanan milik akun yang sedang masuk (pesanan pembeli lain hanya terlihat oleh admin). */
+    // ---- Notifikasi penonton ----
+    val notifications: StateFlow<List<com.padunada.app.model.AudienceNotification>> = repository.notifications
+
+    fun myNotifications(all: List<com.padunada.app.model.AudienceNotification>) =
+        repository.notificationsFor(all, repository.currentAccount.value)
+
+    fun markNotificationsRead() = repository.markNotificationsRead()
+
     fun myOrders(all: List<TicketOrder>): List<TicketOrder> {
         val me = repository.currentAccount.value?.id ?: return emptyList()
         return all.filter { repository.ownerOf(it) == me }
