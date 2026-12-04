@@ -534,7 +534,7 @@ class PadunadaRepository(
         if (!allowed) return false
         if (byAdmin && reason.isBlank()) return false
         releaseInventory(order)
-        val who = if (byAdmin) "${UserRole.ADMIN.displayName} (Admin)" else order.buyerName
+        val who = if (byAdmin) adminLabel() else order.buyerName
         _orders.update { list ->
             list.map {
                 if (it.orderCode != orderCode) it
@@ -639,6 +639,9 @@ class PadunadaRepository(
         return sdf.format(Date())
     }
 
+    /** Nama Admin yang sedang masuk untuk catatan validasi/audit, mis. "Admin Padunada (Admin)". */
+    private fun adminLabel(): String = "${_currentAccount.value?.name ?: UserRole.ADMIN.displayName} (Admin)"
+
     /** Akun yang boleh memakai peran Admin: akun ber-peran ADMIN (tanpa sesi = mode uji lama). */
     fun canUseAdmin(): Boolean = _currentAccount.value?.let { it.role == UserRole.ADMIN } ?: true
 
@@ -708,7 +711,7 @@ class PadunadaRepository(
                 if (it.orderCode != orderCode) it
                 else it.copy(
                     paymentStatus = if (approve) PaymentStatus.PAID else PaymentStatus.REJECTED,
-                    paymentValidatedBy = "${UserRole.ADMIN.displayName} (Admin)",
+                    paymentValidatedBy = adminLabel(),
                     paymentValidatedAt = timestamp,
                     paymentNote = note.trim(),
                     // Ditolak: pembeli mendapat tenggat baru untuk mengirim ulang bukti.
@@ -909,7 +912,7 @@ class PadunadaRepository(
         floorPlanReviewConfirmed: Boolean = false
     ): Concert {
         val timestamp = nowFormatted()
-        val adminName = "${UserRole.ADMIN.displayName} (Admin)"
+        val adminName = adminLabel()
         val existing = existingConcertId?.let { id -> _concerts.value.find { it.id == id } }
 
         if (existing == null) {

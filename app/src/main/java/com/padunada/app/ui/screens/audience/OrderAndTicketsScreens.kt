@@ -939,6 +939,13 @@ fun ETicketDetailScreen(
                         SummaryRow("Area / Kursi", order.selectedSeatLabels.joinToString(", "))
                         SummaryRow("Total", formatRupiah(order.totalPrice))
                         SummaryRow("Pembayaran", "${order.paymentMethod.label} • ${order.paymentStatus.label}")
+                        // Siapa dan kapan pembayaran dikonfirmasi Admin (pesanan contoh lama mungkin tidak punya catatan).
+                        if (order.isTicketIssued && order.paymentValidatedBy != null) {
+                            SummaryRow(
+                                "Dikonfirmasi",
+                                "${order.paymentValidatedBy}" + (order.paymentValidatedAt?.let { "\n$it" } ?: "")
+                            )
+                        }
 
                         if (order.concertEditorialStatus != EditorialStatus.PUBLISHED) {
                             Spacer(modifier = Modifier.height(10.dp))

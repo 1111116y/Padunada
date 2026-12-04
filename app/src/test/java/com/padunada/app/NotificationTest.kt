@@ -107,4 +107,20 @@ class NotificationTest {
         val res = loginWithEmail(email, "sandiku123")
         assertTrue(res is AuthResult.Success)
     }
+
+    @Test
+    fun paymentConfirmationRecordsTheSignedInAdmin() {
+        val r = repo()
+        r.loginDemo(PadunadaSeedData.DEMO_AUDIENCE_ID)
+        val concert = r.concerts.value.first { it.isOrderable && it.categories.any { c -> c.seats.isEmpty() && !c.isSoldOut } }
+        val cat = concert.categories.first { it.seats.isEmpty() && !it.isSoldOut }
+        val order = r.confirmSimulatedOrder(OrderDraft(concert.id, cat.id, quantity = 1), PaymentMethod.QRIS)!!
+        assertTrue(r.submitPaymentProof(order.orderCode, "Raka Pratama", order.totalPrice, "Konfirmasi pembeli"))
+        r.logout()
+        r.loginDemo(PadunadaSeedData.ADMIN_ID)
+        assertTrue(r.validatePaymentByAdmin(order.orderCode, approve = true, note = ""))
+        val paid = r.orders.value.first { it.orderCode == order.orderCode }
+        assertEquals("Admin Padunada (Admin)", paid.paymentValidatedBy)
+        assertTrue(paid.isTicketIssued)
+    }
 }
