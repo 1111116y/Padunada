@@ -341,13 +341,13 @@ fun AdminPaymentDetailScreen(
             item {
                 Surface(shape = RoundedCornerShape(18.dp), color = SoftBeige, border = BorderStroke(1.dp, SubtleOutline), modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp)) {
-                        Text("Bukti Bayar dari Pembeli", style = MaterialTheme.typography.titleSmall, color = DeepTeal)
+                        Text("Konfirmasi Bayar dari Pembeli", style = MaterialTheme.typography.titleSmall, color = DeepTeal)
                         Spacer(modifier = Modifier.height(6.dp))
                         if (order.paymentSubmittedAt == null) {
-                            Text("Pembeli belum mengirim bukti bayar. Pesanan menunggu pembayaran.", style = MaterialTheme.typography.bodySmall, color = MutedSlate)
+                            Text("Pembeli belum menekan Sudah Bayar. Pesanan menunggu pembayaran.", style = MaterialTheme.typography.bodySmall, color = MutedSlate)
                         } else {
                             DetailRow("Metode", order.paymentMethod.label)
-                            DetailRow("Tujuan", order.paymentMethod.destination)
+                            DetailRow("Tujuan", order.paymentMethod.destinationFor(order.orderCode))
                             DetailRow("Nama pengirim", order.payerName)
                             DetailRow("Nominal dibayar", formatRupiah(order.paidAmount))
                             DetailRow("Referensi", order.paymentReference)
@@ -444,7 +444,7 @@ fun AdminPaymentDetailScreen(
                 item {
                     Text(
                         "Tenggat bayar pembeli: ${com.padunada.app.ui.screens.audience.formatClock(order.paymentDueAtMillis)}. " +
-                            "Lewat tenggat tanpa bukti bayar, pesanan kedaluwarsa dan kursi dilepas otomatis.",
+                            "Lewat tenggat tanpa konfirmasi bayar dari pembeli, pesanan kedaluwarsa dan kursi dilepas otomatis.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MutedSlate
                     )

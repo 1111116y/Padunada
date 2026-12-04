@@ -29,7 +29,9 @@ data class PadunadaSnapshot(
     /** Akun di perangkat (kosong pada snapshot lama: akun demo dipakai). */
     val accounts: List<UserAccount> = emptyList(),
     /** Akun yang sedang masuk; null = tampilkan halaman masuk. */
-    val sessionAccountId: String? = null
+    val sessionAccountId: String? = null,
+    /** Notifikasi penonton (kosong pada snapshot lama). */
+    val notifications: List<com.padunada.app.model.AudienceNotification> = emptyList()
 ) {
     companion object {
         /** Naikkan bila struktur berubah tidak kompatibel; snapshot lama lalu diabaikan (kembali ke seed). */

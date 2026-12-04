@@ -232,17 +232,6 @@ fun ConcertDetailScreen(
                                 label = "Kanal Resmi & Promotor",
                                 value = "${concert.officialChannel} • ${concert.promoter}"
                             )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = "Sumber rujukan: ${concert.sourceUrl}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MutedSlate
-                            )
-                            Text(
-                                text = "Terakhir divalidasi: ${concert.lastUpdated}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MutedSlate
-                            )
                         }
                     }
                 }

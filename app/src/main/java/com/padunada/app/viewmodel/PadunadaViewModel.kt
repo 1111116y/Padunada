@@ -203,6 +203,14 @@ class PadunadaViewModel(
     }
 
     /** Pesanan milik akun yang sedang masuk (pesanan pembeli lain hanya terlihat oleh admin). */
+    // ---- Notifikasi penonton ----
+    val notifications: StateFlow<List<com.padunada.app.model.AudienceNotification>> = repository.notifications
+
+    fun myNotifications(all: List<com.padunada.app.model.AudienceNotification>) =
+        repository.notificationsFor(all, repository.currentAccount.value)
+
+    fun markNotificationsRead() = repository.markNotificationsRead()
+
     fun myOrders(all: List<TicketOrder>): List<TicketOrder> {
         val me = repository.currentAccount.value?.id ?: return emptyList()
         return all.filter { repository.ownerOf(it) == me }
@@ -283,11 +291,17 @@ class PadunadaViewModel(
         floorPlanReviewConfirmed = floorPlanReviewConfirmed
     )
 
-    fun visibleAudienceConcerts(all: List<Concert>): List<Concert> {
+    /**
+     * Konser yang tampil untuk penonton di Jelajah, pencarian, filter, dan profil band: sudah terbit
+     * (atau ditunda/dibatalkan) dan jadwalnya belum lewat. Konser yang hari terakhirnya sudah lewat
+     * otomatis hilang dari daftar; pesanannya tetap bisa dibuka dari Tiket Saya.
+     */
+    fun visibleAudienceConcerts(all: List<Concert>, today: java.time.LocalDate = java.time.LocalDate.now(com.padunada.app.model.ShowDates.ZONE)): List<Concert> {
         return all.filter {
-            it.editorialStatus == EditorialStatus.PUBLISHED ||
+            (it.editorialStatus == EditorialStatus.PUBLISHED ||
                 it.editorialStatus == EditorialStatus.POSTPONED ||
-                it.editorialStatus == EditorialStatus.CANCELLED
+                it.editorialStatus == EditorialStatus.CANCELLED) &&
+                !com.padunada.app.model.ShowDates.isPast(it.dateLabel, today)
         }
     }
 

@@ -93,7 +93,9 @@ fun PadunadaTopBar(
     onOpenAccount: () -> Unit = {},
     showLogo: Boolean = false,
     /** false di halaman Akun sendiri (tombol akun di sana tidak ada gunanya). */
-    showAccountButton: Boolean = true
+    showAccountButton: Boolean = true,
+    /** Tombol tambahan di kanan atas, mis. lonceng notifikasi di Jelajah. */
+    actions: @Composable () -> Unit = {}
 ) {
     Surface(
         color = CreamBackground,
@@ -168,6 +170,7 @@ fun PadunadaTopBar(
                         )
                     }
                 }
+                actions()
                 if (showAccountButton) Surface(
                     shape = CircleShape,
                     color = DeepTeal,

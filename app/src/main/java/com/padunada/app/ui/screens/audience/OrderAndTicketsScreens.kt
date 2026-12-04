@@ -71,6 +71,7 @@ import com.padunada.app.model.PaymentStatus
 import com.padunada.app.model.TicketUnitType
 import com.padunada.app.ui.components.EditorialStatusBadge
 import com.padunada.app.ui.components.PadunadaTopBar
+import com.padunada.app.ui.components.PaymentInstructions
 import com.padunada.app.ui.components.PaymentStatusBadge
 import com.padunada.app.ui.components.QrCodeCanvas
 import com.padunada.app.ui.components.ReportStatusBadge
@@ -237,7 +238,7 @@ fun OrderSummaryScreen(
                 ) {
                     Text(
                         text = "Catatan: pemesanan simulasi. Kursi/kuota ditahan untuk Anda setelah pesanan dibuat. " +
-                            "Kirim bukti bayar, lalu Admin Padunada memvalidasinya; e-tiket (QR) terbit setelah pembayaran diterima.",
+                            "Setelah membayar, tekan Sudah Bayar; Admin Padunada mengonfirmasinya dan e-tiket (QR) terbit setelah pembayaran diterima.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MutedSlate,
                         modifier = Modifier.padding(14.dp)
@@ -325,14 +326,12 @@ fun OrderConfirmationScreen(
         return
     }
 
-    var payerName by remember(order.orderCode) { mutableStateOf(order.payerName.ifBlank { order.buyerName }) }
-    var amountText by remember(order.orderCode) { mutableStateOf(order.totalPrice.toString()) }
-    var reference by remember(order.orderCode) { mutableStateOf("") }
     var formError by remember { mutableStateOf<String?>(null) }
+    var confirmPaid by remember { mutableStateOf(false) }
 
     val (icon, tint, bg, headline) = when (order.paymentStatus) {
         PaymentStatus.AWAITING_PAYMENT -> Quad(Icons.Rounded.Payments, VibrantOrange, OrangeSoftTint, "Pesanan dibuat • Selesaikan pembayaran")
-        PaymentStatus.AWAITING_VALIDATION -> Quad(Icons.Rounded.HourglassTop, StatusClarificationFg, StatusClarificationBg, "Bukti bayar terkirim • Menunggu validasi admin")
+        PaymentStatus.AWAITING_VALIDATION -> Quad(Icons.Rounded.HourglassTop, StatusClarificationFg, StatusClarificationBg, "Pembayaran sedang dikonfirmasi admin")
         PaymentStatus.PAID -> Quad(Icons.Rounded.CheckCircle, StatusPublishedFg, StatusPublishedBg, "Pembayaran diterima • E-tiket terbit")
         PaymentStatus.REJECTED -> Quad(Icons.Rounded.ErrorOutline, StatusCancelledFg, StatusCancelledBg, "Pembayaran ditolak • Kirim ulang bukti")
         PaymentStatus.EXPIRED -> Quad(Icons.Rounded.TimerOff, MutedSlate, SoftBeige, "Tenggat bayar lewat • Kursi dilepas")
@@ -395,7 +394,6 @@ fun OrderConfirmationScreen(
                     )
                     HorizontalDivider(color = SubtleOutline, modifier = Modifier.padding(vertical = 10.dp))
                     SummaryRow("Metode", order.paymentMethod.label)
-                    SummaryRow(order.paymentMethod.destinationLabel, order.paymentMethod.destination)
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -412,12 +410,24 @@ fun OrderConfirmationScreen(
                 }
             }
 
+            if (canSubmit) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    "Cara Bayar",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = DeepTeal,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                PaymentInstructions(method = order.paymentMethod, orderCode = order.orderCode)
+            }
+
             if (canSubmit && order.paymentDueAtMillis != null) {
                 Spacer(modifier = Modifier.height(12.dp))
                 val left = (order.paymentDueAtMillis - now).coerceAtLeast(0L)
                 NoticeCard(
                     title = "Bayar sebelum ${formatClock(order.paymentDueAtMillis)} • sisa ${formatCountdown(left)}",
-                    body = "Lewat dari tenggat tanpa bukti bayar, pesanan kedaluwarsa dan kursi/kuota dilepas untuk pembeli lain.",
+                    body = "Bila belum menekan Sudah Bayar sampai tenggat lewat, pesanan kedaluwarsa dan kursi/kuota dilepas untuk pembeli lain.",
                     fg = if (left < 5 * 60_000L) StatusCancelledFg else StatusClarificationFg,
                     bg = if (left < 5 * 60_000L) StatusCancelledBg else StatusClarificationBg
                 )
@@ -444,27 +454,13 @@ fun OrderConfirmationScreen(
             }
 
             if (canSubmit) {
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    "Kirim Bukti Pembayaran",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = DeepTeal,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text(
-                    "Bayar tepat sesuai nominal, lalu isi data di bawah agar admin dapat mencocokkannya.",
+                    "Setelah membayar ${formatRupiah(order.totalPrice)}, tekan Sudah Bayar. Admin Padunada akan mengonfirmasi pembayaran Anda.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MutedSlate,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(modifier = Modifier.height(10.dp))
-                PaymentField("Nama pengirim / pemilik akun", payerName) { payerName = it; formError = null }
-                Spacer(modifier = Modifier.height(8.dp))
-                PaymentField("Nominal yang dibayar (Rp)", amountText, numeric = true) {
-                    amountText = it.filter(Char::isDigit).take(10); formError = null
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                PaymentField(order.paymentMethod.referenceHint, reference) { reference = it; formError = null }
                 formError?.let {
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(it, style = MaterialTheme.typography.bodySmall, color = StatusCancelledFg, modifier = Modifier.fillMaxWidth())
@@ -472,9 +468,10 @@ fun OrderConfirmationScreen(
             } else if (order.paymentStatus == PaymentStatus.AWAITING_VALIDATION) {
                 Spacer(modifier = Modifier.height(12.dp))
                 NoticeCard(
-                    title = "Data bukti bayar yang dikirim",
-                    body = "${order.payerName} • ${formatRupiah(order.paidAmount)} • Ref. ${order.paymentReference}\n" +
-                        "Dikirim ${order.paymentSubmittedAt ?: "-"}. Kursi tetap ditahan; status berubah otomatis setelah admin memeriksa.",
+                    title = "Menunggu konfirmasi admin",
+                    body = "Anda menandai pesanan ini sudah dibayar pada ${order.paymentSubmittedAt ?: "-"}. " +
+                        "Admin Padunada akan mengonfirmasi pembayaran; e-tiket terbit otomatis setelah dikonfirmasi. " +
+                        "Kursi tetap ditahan selama menunggu.",
                     fg = DeepTeal,
                     bg = MintTint
                 )
@@ -494,25 +491,14 @@ fun OrderConfirmationScreen(
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 when {
                     canSubmit -> Button(
-                        onClick = {
-                            val amount = amountText.toLongOrNull() ?: 0L
-                            formError = when {
-                                payerName.isBlank() -> "Isi nama pengirim."
-                                amount <= 0L -> "Isi nominal yang dibayar."
-                                reference.isBlank() -> "Isi ${order.paymentMethod.referenceHint.lowercase()}."
-                                else -> null
-                            }
-                            if (formError == null && !viewModel.submitPaymentProof(order.orderCode, payerName, amount, reference)) {
-                                formError = "Bukti bayar tidak bisa dikirim: tenggat sudah lewat atau status pesanan berubah."
-                            }
-                        },
+                        onClick = { formError = null; confirmPaid = true },
                         enabled = !deadlinePassed,
                         colors = ButtonDefaults.buttonColors(containerColor = VibrantOrange),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth().height(52.dp)
                     ) {
                         Text(
-                            if (deadlinePassed) "Tenggat bayar habis" else "Kirim Bukti Pembayaran",
+                            if (deadlinePassed) "Tenggat bayar habis" else "Sudah Bayar",
                             color = Color.White,
                             fontWeight = FontWeight.Bold
                         )
@@ -565,6 +551,33 @@ fun OrderConfirmationScreen(
         }
     }
 
+    if (confirmPaid) {
+        AlertDialog(
+            onDismissRequest = { confirmPaid = false },
+            title = { Text("Sudah membayar?") },
+            text = {
+                Text(
+                    "Pastikan Anda sudah membayar ${formatRupiah(order.totalPrice)} lewat ${order.paymentMethod.label}. " +
+                        "Admin Padunada akan memeriksa dan mengonfirmasi pembayaran ini."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmPaid = false
+                    // Tanpa formulir: nama akun pemesan, nominal tagihan, dan metode dicatat untuk dicek admin.
+                    val sent = viewModel.submitPaymentProof(
+                        order.orderCode,
+                        order.buyerName,
+                        order.totalPrice,
+                        "Konfirmasi pembeli • ${order.paymentMethod.label}"
+                    )
+                    if (!sent) formError = "Tidak bisa dikirim: tenggat bayar sudah lewat atau status pesanan berubah."
+                }) { Text("Ya, sudah bayar") }
+            },
+            dismissButton = { TextButton(onClick = { confirmPaid = false }) { Text("Belum") } }
+        )
+    }
+
     if (confirmCancel) {
         AlertDialog(
             onDismissRequest = { confirmCancel = false },
@@ -594,24 +607,6 @@ internal fun formatCountdown(millis: Long): String {
 }
 
 private data class Quad(val icon: ImageVector, val tint: Color, val bg: Color, val headline: String)
-
-@Composable
-private fun PaymentField(label: String, value: String, numeric: Boolean = false, onChange: (String) -> Unit) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
-        label = { Text(label) },
-        singleLine = true,
-        keyboardOptions = if (numeric) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default,
-        shape = RoundedCornerShape(14.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = CardSurface,
-            unfocusedContainerColor = CardSurface,
-            focusedBorderColor = DeepTeal
-        ),
-        modifier = Modifier.fillMaxWidth()
-    )
-}
 
 @Composable
 private fun NoticeCard(title: String, body: String, fg: Color, bg: Color) {
@@ -644,7 +639,7 @@ private fun PaymentMethodOption(method: PaymentMethod, selected: Boolean, onClic
             Spacer(modifier = Modifier.width(6.dp))
             Column {
                 Text(method.label, style = MaterialTheme.typography.titleSmall, color = DeepTeal)
-                Text(method.destination, style = MaterialTheme.typography.bodySmall, color = MutedSlate)
+                Text(method.destinationFor(), style = MaterialTheme.typography.bodySmall, color = MutedSlate)
             }
         }
     }
@@ -944,6 +939,13 @@ fun ETicketDetailScreen(
                         SummaryRow("Area / Kursi", order.selectedSeatLabels.joinToString(", "))
                         SummaryRow("Total", formatRupiah(order.totalPrice))
                         SummaryRow("Pembayaran", "${order.paymentMethod.label} • ${order.paymentStatus.label}")
+                        // Siapa dan kapan pembayaran dikonfirmasi Admin (pesanan contoh lama mungkin tidak punya catatan).
+                        if (order.isTicketIssued && order.paymentValidatedBy != null) {
+                            SummaryRow(
+                                "Dikonfirmasi",
+                                "${order.paymentValidatedBy}" + (order.paymentValidatedAt?.let { "\n$it" } ?: "")
+                            )
+                        }
 
                         if (order.concertEditorialStatus != EditorialStatus.PUBLISHED) {
                             Spacer(modifier = Modifier.height(10.dp))

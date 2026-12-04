@@ -11,6 +11,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.ConfirmationNumber
@@ -308,6 +310,10 @@ private fun PadunadaAppContent(viewModel: PadunadaViewModel) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                // Layar edge-to-edge tidak ikut mengecil otomatis saat keyboard muncul: beri jarak setinggi
+                // keyboard (dikurangi navbar yang sudah tertutup keyboard) supaya kolom isian tetap terlihat.
+                .consumeWindowInsets(innerPadding)
+                .imePadding()
         ) {
             // Peran tersimpan: admin dibuka di tab admin agar navigasi bawahnya tampil. Diingat sekali
             // supaya pergantian peran berikutnya (lewat Akun Demo) tidak membangun ulang graf navigasi.
@@ -351,7 +357,8 @@ private fun PadunadaAppContent(viewModel: PadunadaViewModel) {
                         onQuickSelectZone = { concertId, categoryId ->
                             navController.navigate(PadunadaRoutes.selectTicket(concertId, categoryId))
                         },
-                        onOpenAccount = { switchTab(PadunadaRoutes.DEMO_ACCOUNT) }
+                        onOpenAccount = { switchTab(PadunadaRoutes.DEMO_ACCOUNT) },
+                        onOpenOrder = { code -> navController.navigate(PadunadaRoutes.orderConfirmation(code)) }
                     )
                 }
 

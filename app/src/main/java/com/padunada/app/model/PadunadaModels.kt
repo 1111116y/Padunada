@@ -267,10 +267,46 @@ data class Band(
 )
 
 /** Metode pembayaran simulasi; tujuan bayar hanya contoh, bukan rekening sungguhan. */
-enum class PaymentMethod(val label: String, val destinationLabel: String, val destination: String, val referenceHint: String) {
-    BANK_TRANSFER("Transfer Bank", "Rekening tujuan (simulasi)", "Bank Simulasi • 000-0000-000 a.n. Padunada Simulasi", "No. referensi / berita transfer"),
-    VIRTUAL_ACCOUNT("Virtual Account", "Nomor VA (simulasi)", "VA Simulasi • 8800 0000 0000 0000", "No. referensi transaksi VA"),
-    E_WALLET("Dompet Digital / QRIS", "Merchant (simulasi)", "QRIS Simulasi • Padunada Tiket", "ID transaksi dompet digital")
+/**
+ * Metode pembayaran. Nomor tujuan Transfer Bank, Virtual Account, dan Dompet Digital adalah angka dummy.
+ * QRIS menampilkan kode QR dari `assets/payment_qr/<nama metode>.png` (mis. `qris.png`) bila ada; QRIS yang
+ * terpasang adalah QRIS statis sungguhan, jadi pembeli mengetik sendiri nominal tagihan saat membayar.
+ */
+enum class PaymentMethod(
+    val label: String,
+    /** Judul nomor tujuan di instruksi bayar, mis. "Nomor rekening". null = tanpa nomor (cukup kode QR). */
+    val numberLabel: String?,
+    /** Penyedia / bank tujuan (dummy). */
+    val provider: String,
+    /** Nama pemilik rekening / merchant (dummy). */
+    val holder: String,
+    val referenceHint: String
+) {
+    BANK_TRANSFER("Transfer Bank", "Nomor rekening", "Bank Simulasi", "PT Padunada Simulasi", "No. referensi / berita transfer"),
+    VIRTUAL_ACCOUNT("Virtual Account", "Nomor Virtual Account", "VA Simulasi", "Padunada Tiket", "No. referensi transaksi VA"),
+    E_WALLET("Dompet Digital", "Nomor tujuan", "Dompet Simulasi", "Padunada Tiket", "ID transaksi dompet digital"),
+    QRIS("QRIS", null, "QRIS Simulasi", "Padunada Tiket", "ID transaksi QRIS");
+
+    /**
+     * Nomor tujuan dummy untuk pesanan [orderCode]. Virtual Account berbeda untuk tiap pesanan
+     * (prefiks 8808 + nomor pesanan), seperti VA sungguhan. null untuk QRIS.
+     */
+    fun numberFor(orderCode: String): String? = when (this) {
+        BANK_TRANSFER -> "1234 5678 90"
+        VIRTUAL_ACCOUNT -> ("8808" + orderCode.filter(Char::isDigit).padStart(12, '0').takeLast(12)).chunked(4).joinToString(" ")
+        E_WALLET -> "0812 3456 7890"
+        QRIS -> null
+    }
+
+    /** Ringkasan satu baris tujuan bayar, untuk pilihan metode dan detail admin. */
+    fun destinationFor(orderCode: String? = null): String = when (this) {
+        VIRTUAL_ACCOUNT -> if (orderCode != null) "$provider • ${numberFor(orderCode)}" else "Nomor VA khusus untuk tiap pesanan"
+        QRIS -> "Pindai kode QRIS dengan aplikasi bank / dompet digital"
+        else -> "$provider • ${numberFor(orderCode ?: "")} a.n. $holder"
+    }
+
+    /** Nama file kode QR opsional di assets, mis. `payment_qr/qris.png`. */
+    val qrAssetPath: String get() = "payment_qr/${name.lowercase()}.png"
 }
 
 /**
@@ -403,3 +439,25 @@ data class UserAccount(
 ) {
     val contactLabel: String get() = email ?: phone ?: ""
 }
+
+/** Jenis notifikasi untuk penonton. */
+enum class NotificationKind { SCHEDULE_CHANGED, CONCERT_POSTPONED, CONCERT_CANCELLED, ORDER_CANCELLED }
+
+/**
+ * Notifikasi untuk penonton: perubahan jadwal/lokasi konser, konser ditunda/dibatalkan, atau pesanan
+ * dibatalkan Admin. [accountId] null = untuk semua penonton; selain itu hanya untuk akun pemesan.
+ */
+@Serializable
+data class AudienceNotification(
+    val id: String,
+    val kind: NotificationKind,
+    val title: String,
+    val body: String,
+    val concertId: String? = null,
+    val orderCode: String? = null,
+    val accountId: String? = null,
+    val createdAtMillis: Long,
+    val createdAtLabel: String,
+    /** Akun yang sudah membuka notifikasi ini. */
+    val readBy: List<String> = emptyList()
+)

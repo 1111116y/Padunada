@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ViewInAr
@@ -36,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,6 +49,7 @@ import com.padunada.app.model.Concert
 import com.padunada.app.model.EditorialStatus
 import com.padunada.app.model.TicketAvailabilityStatus
 import com.padunada.app.ui.components.EditorialStatusBadge
+import com.padunada.app.ui.components.NotificationBell
 import com.padunada.app.ui.components.PadunadaTopBar
 import com.padunada.app.ui.components.SemanticTagBadge
 import com.padunada.app.ui.components.StageIllustrationBanner
@@ -76,9 +77,13 @@ fun ExploreScreen(
     onOpenBandDirectory: () -> Unit,
     onOpenConcertDetail: (String) -> Unit,
     onQuickSelectZone: (String, String) -> Unit,
-    onOpenAccount: () -> Unit
+    onOpenAccount: () -> Unit,
+    onOpenOrder: (String) -> Unit = {}
 ) {
     val currentRole by viewModel.currentRole.collectAsState()
+    val allNotifications by viewModel.notifications.collectAsState()
+    val account by viewModel.currentAccount.collectAsState()
+    val myNotifications = remember(allNotifications, account) { viewModel.myNotifications(allNotifications) }
     val allConcerts by viewModel.concerts.collectAsState()
     val selectedCity by viewModel.selectedCity.collectAsState()
     val filterState by viewModel.filterState.collectAsState()
@@ -106,7 +111,20 @@ fun ExploreScreen(
             currentRole = currentRole,
             onOpenAccount = onOpenAccount,
             // Akun sudah ada di navbar bawah; ikon profil di Jelajah tidak perlu.
-            showAccountButton = false
+            showAccountButton = false,
+            actions = {
+                if (account != null) NotificationBell(
+                    notifications = myNotifications,
+                    accountId = account?.id,
+                    onMarkRead = { viewModel.markNotificationsRead() },
+                    onOpen = { n ->
+                        when {
+                            n.orderCode != null -> onOpenOrder(n.orderCode)
+                            n.concertId != null -> onOpenConcertDetail(n.concertId)
+                        }
+                    }
+                )
+            }
         )
 
         LazyColumn(
@@ -114,41 +132,14 @@ fun ExploreScreen(
             contentPadding = PaddingValues(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Header Section: Indonesia + Title
+            // Header Section: Title
             item {
                 Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Rounded.LocationOn,
-                                contentDescription = null,
-                                tint = VibrantOrange,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Indonesia",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = DeepTeal
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "Eksplorasi Nada",
                         style = MaterialTheme.typography.displaySmall,
                         color = DeepTeal
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Reservasi spasial arsitektural untuk pertunjukan panggung pilihan.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MutedSlate
                     )
                 }
             }
