@@ -181,6 +181,9 @@ class PadunadaViewModel(
         repository.setOrderDraft(draft)
     }
 
+    fun assignSystemSeats(concertId: String, categoryId: String, quantity: Int): List<String> =
+        repository.assignSystemSeats(concertId, categoryId, quantity)
+
     fun confirmOrder(paymentMethod: PaymentMethod): TicketOrder? {
         val draft = repository.activeDraft.value ?: return null
         return repository.confirmSimulatedOrder(draft, paymentMethod)
@@ -310,7 +313,10 @@ class PadunadaViewModel(
             val cityOk = filter.city == "Semua" || concert.city.equals(filter.city, ignoreCase = true)
             val familyOk = filter.venueFamily == null || concert.venueFamily == filter.venueFamily
             val floorPlanOk = !filter.onlyWithFloorPlan || concert.hasFloorPlan
-            val availOk = filter.availability == null || concert.availabilityStatus == filter.availability
+            val availOk = filter.availability == null ||
+                concert.availabilityStatus == filter.availability ||
+                (filter.availability == TicketAvailabilityStatus.AVAILABLE &&
+                    concert.availabilityStatus == TicketAvailabilityStatus.CHECK_OFFICIAL)
             val priceOk = when (filter.priceRange) {
                 PriceRangeFilter.ALL -> true
                 PriceRangeFilter.UNDER_300K -> concert.minPrice in 1L..299_999L

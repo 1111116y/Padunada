@@ -81,7 +81,6 @@ import com.padunada.app.ui.screens.audience.OrderSummaryScreen
 import com.padunada.app.ui.screens.audience.ReportIssueScreen
 import com.padunada.app.ui.screens.audience.SearchResultsScreen
 import com.padunada.app.ui.screens.audience.SelectTicketScreen
-import com.padunada.app.ui.screens.audience.SelectVipSeatScreen
 import com.padunada.app.ui.screens.audience.Venue3DScreen
 import com.padunada.app.ui.screens.audience.VenueLocationScreen
 import com.padunada.app.ui.theme.CardSurface
@@ -102,7 +101,6 @@ object PadunadaRoutes {
     const val CONCERT_DETAIL = "concert/{concertId}"
     const val VENUE_LOCATION = "venue/{concertId}"
     const val SELECT_TICKET = "select-ticket/{concertId}?categoryId={categoryId}"
-    const val SELECT_VIP_SEATS = "select-seats/{concertId}/{categoryId}?seatId={seatId}"
     const val VENUE_3D = "venue-3d/{concertId}?categoryId={categoryId}&seatId={seatId}&pov={pov}"
     const val ORDER_SUMMARY = "order-summary"
     const val ORDER_CONFIRMATION = "order-confirmation/{orderCode}"
@@ -125,9 +123,6 @@ object PadunadaRoutes {
     fun selectTicket(concertId: String, categoryId: String? = null) =
         if (categoryId.isNullOrBlank()) "select-ticket/${Uri.encode(concertId)}"
         else "select-ticket/${Uri.encode(concertId)}?categoryId=${Uri.encode(categoryId)}"
-    fun selectVipSeats(concertId: String, categoryId: String, seatId: String? = null) =
-        "select-seats/${Uri.encode(concertId)}/${Uri.encode(categoryId)}" +
-            if (seatId.isNullOrBlank()) "" else "?seatId=${Uri.encode(seatId)}"
     fun venue3d(concertId: String, categoryId: String? = null, seatId: String? = null, pov: Boolean = false): String {
         val params = buildList {
             if (!categoryId.isNullOrBlank()) add("categoryId=${Uri.encode(categoryId)}")
@@ -352,7 +347,6 @@ private fun PadunadaAppContent(viewModel: PadunadaViewModel) {
                         viewModel = viewModel,
                         onOpenSearch = { navController.navigate(PadunadaRoutes.SEARCH) },
                         onOpenFilter = { navController.navigate(PadunadaRoutes.FILTER) },
-                        onOpenBandDirectory = { navController.navigate(PadunadaRoutes.BANDS) },
                         onOpenConcertDetail = { id -> navController.navigate(PadunadaRoutes.concertDetail(id)) },
                         onQuickSelectZone = { concertId, categoryId ->
                             navController.navigate(PadunadaRoutes.selectTicket(concertId, categoryId))
@@ -474,18 +468,8 @@ private fun PadunadaAppContent(viewModel: PadunadaViewModel) {
                         startInPov = entry.arguments?.getBoolean("pov") ?: false,
                         viewModel = viewModel,
                         onBack = { navController.popBackStack() },
-                        onChooseTicket = { catId ->
-                            navController.navigate(PadunadaRoutes.selectTicket(concertId, catId)) {
-                                // Bila datang dari Pilih Tiket, ganti layar itu agar tidak dobel di riwayat.
-                                popUpTo(PadunadaRoutes.SELECT_TICKET) { inclusive = true }
-                            }
-                        },
-                        onChooseSeat = { catId, seatId ->
-                            navController.navigate(PadunadaRoutes.selectVipSeats(concertId, catId, seatId)) {
-                                // Ganti layar kursi lama (bila datang dari sana) agar kursi dari 3D ikut terpilih.
-                                popUpTo(PadunadaRoutes.SELECT_VIP_SEATS) { inclusive = true }
-                            }
-                        }
+                        // Kursi/jumlah dipilih langsung di denah, lalu langsung ke Ringkasan Pesanan.
+                        onProceedToSummary = { navController.navigate(PadunadaRoutes.ORDER_SUMMARY) }
                     )
                 }
 
@@ -509,7 +493,8 @@ private fun PadunadaAppContent(viewModel: PadunadaViewModel) {
                         viewModel = viewModel,
                         onBack = { navController.popBackStack() },
                         onOpenVipSeatPicker = { catId ->
-                            navController.navigate(PadunadaRoutes.selectVipSeats(concertId, catId))
+                            // Kursi bernomor dipilih langsung di denah foto/3D (bukan halaman daftar kursi).
+                            navController.navigate(PadunadaRoutes.venue3d(concertId, catId))
                         },
                         onProceedToSummary = {
                             navController.navigate(PadunadaRoutes.ORDER_SUMMARY)
@@ -519,40 +504,6 @@ private fun PadunadaAppContent(viewModel: PadunadaViewModel) {
                         },
                         onOpen3D = { catId, pov ->
                             navController.navigate(PadunadaRoutes.venue3d(concertId, catId, pov = pov))
-                        },
-                        onOpenAccount = { switchTab(PadunadaRoutes.DEMO_ACCOUNT) }
-                    )
-                }
-
-                // KT 08 Pilih Kursi VIP
-                composable(
-                    route = PadunadaRoutes.SELECT_VIP_SEATS,
-                    arguments = listOf(
-                        navArgument("concertId") { type = NavType.StringType },
-                        navArgument("categoryId") { type = NavType.StringType },
-                        navArgument("seatId") {
-                            type = NavType.StringType
-                            nullable = true
-                            defaultValue = null
-                        }
-                    )
-                ) { entry ->
-                    val concertId = entry.arguments?.getString("concertId") ?: ""
-                    val categoryId = entry.arguments?.getString("categoryId") ?: ""
-                    SelectVipSeatScreen(
-                        concertId = concertId,
-                        categoryId = categoryId,
-                        initialSeatId = entry.arguments?.getString("seatId"),
-                        viewModel = viewModel,
-                        onBack = { navController.popBackStack() },
-                        onProceedToSummary = {
-                            navController.navigate(PadunadaRoutes.ORDER_SUMMARY)
-                        },
-                        onOpenSeat3D = { seatId ->
-                            // Tanpa kursi terpilih: buka langkah pilih kursi; dengan kursi: langsung pandangan dari kursi.
-                            navController.navigate(
-                                PadunadaRoutes.venue3d(concertId, categoryId, seatId, pov = seatId != null)
-                            )
                         },
                         onOpenAccount = { switchTab(PadunadaRoutes.DEMO_ACCOUNT) }
                     )

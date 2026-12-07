@@ -411,6 +411,54 @@ class PadunadaRepositoryTest {
     }
 
     @Test
+    fun modifiedConcertDropsLegacyTimePlaceholderOnSeedUpgrade() {
+        val seed = com.padunada.app.data.seed.PadunadaSeedData.concerts
+        val bnd = seed.first { it.id == "boynextdoor-knock-on" }
+        val sore = seed.first { it.id == "sore-di-jogja" }
+        val savedConcerts = seed.map {
+            when (it.id) {
+                bnd.id -> it.copy(timeAndTimezone = "Jam lihat sumber resmi • WIB", title = "Judul Tersimpan")
+                sore.id -> it.copy(timeAndTimezone = "20.00 WIB")
+                else -> it
+            }
+        }
+        val store = InMemoryStateStore()
+        store.save(
+            com.padunada.app.data.PadunadaSnapshot(
+                concerts = savedConcerts,
+                bands = com.padunada.app.data.seed.PadunadaSeedData.bands,
+                orders = emptyList(), reports = emptyList(), orderCounter = 270000, reportCounter = 9,
+                seedVersion = -1, modifiedConcertIds = listOf(bnd.id, sore.id)
+            )
+        )
+        val concerts = PadunadaRepository(store).concerts.value
+        val mergedBnd = concerts.first { it.id == bnd.id }
+        assertEquals(bnd.timeAndTimezone, mergedBnd.timeAndTimezone)
+        assertEquals("Judul Tersimpan", mergedBnd.title)
+        // Jam yang memang diisi tetap dipertahankan.
+        assertEquals("20.00 WIB", concerts.first { it.id == sore.id }.timeAndTimezone)
+    }
+
+    @Test
+    fun orderDateLabelDropsLegacyTimePlaceholderOnSeedUpgrade() {
+        val seed = com.padunada.app.data.seed.PadunadaSeedData.concerts
+        val bnd = seed.first { it.id == "boynextdoor-knock-on" }
+        val order = com.padunada.app.data.seed.PadunadaSeedData.initialOrders.first()
+        val legacyOrder = order.copy(concertId = bnd.id, dateLabel = "${bnd.dateLabel} • Jam lihat sumber resmi • WIB")
+        val store = InMemoryStateStore()
+        store.save(
+            com.padunada.app.data.PadunadaSnapshot(
+                concerts = seed,
+                bands = com.padunada.app.data.seed.PadunadaSeedData.bands,
+                orders = listOf(legacyOrder), reports = emptyList(), orderCounter = 270000, reportCounter = 9,
+                seedVersion = -1, modifiedConcertIds = emptyList()
+            )
+        )
+        val repo = PadunadaRepository(store)
+        assertEquals("${bnd.dateLabel} • ${bnd.timeAndTimezone}", repo.orders.value.first().dateLabel)
+    }
+
+    @Test
     fun nothingIsSavedBeforeStoredDataIsLoaded() {
         val store = InMemoryStateStore()
         PadunadaRepository(store).apply { switchRole(com.padunada.app.model.UserRole.ADMIN) }

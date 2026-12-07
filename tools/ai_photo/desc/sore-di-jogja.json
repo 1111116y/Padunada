@@ -1,0 +1,12 @@
+{
+  "title": "Arena Suara Yogyakarta (Sore di Jogja)",
+  "subject": "an indie music concert inside Arena Suara, an intimate modern theatre hall in Yogyakarta, Indonesia",
+  "materials": "deep red carpet, red velvet theatre seats in straight rows, dark red walls with thin gold trim, a black stage with a glowing LED screen, white exterior walls and a dark green entrance canopy",
+  "lighting": "warm stage spotlights cutting through soft haze, a glowing LED screen, small warm wall lights, real people in the standing crowd",
+  "images": {
+    "overview": "an aerial cutaway view of the theatre building with its roof removed: the dark red interior, the stage with the LED screen at the far end, the standing area with a thin glass outline in front of the stage, the blocks of red seats, the white outer walls, the dark green entrance canopy, the parked cars, the roads, the trees and the low buildings around it, in soft daylight",
+    "zone_sdj-reguler": "a top-down cutaway view: the stage with the LED screen and the spotlights at the top, the standing crowd on the red carpet inside a thin glass outline, the rows of red seats below, and the red wall with gold trim at the very top",
+    "zone_sdj-vip-tribun": "a top-down cutaway view seen from the back of the hall: the road with cars and the dark green entrance canopy at the top, the rows of red VIP seats, the standing crowd inside a thin glass outline, the spotlights, and the stage with the LED screen at the bottom",
+    "zone_sdj-balkon-samping": "a close top-down cutaway view of the side balcony: rows of red seats along the right wall with small white wall lights, part of the standing crowd inside a thin glass outline on the left, a gold balcony edge, and dark red walls"
+  }
+}

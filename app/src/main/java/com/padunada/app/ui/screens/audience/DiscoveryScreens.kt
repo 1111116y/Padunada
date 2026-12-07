@@ -344,7 +344,10 @@ fun FilterConcertsScreen(
                         selected = draftFilter.availability == null,
                         onClick = { draftFilter = draftFilter.copy(availability = null) }
                     )
-                    TicketAvailabilityStatus.entries.forEach { status ->
+                    // "Cek kanal resmi" tampil sebagai "Tersedia" dan ikut tersaring di sana.
+                    TicketAvailabilityStatus.entries
+                        .filter { it != TicketAvailabilityStatus.CHECK_OFFICIAL }
+                        .forEach { status ->
                         FilterOptionChip(
                             label = status.label,
                             selected = draftFilter.availability == status,
@@ -493,9 +496,7 @@ fun BandDirectoryScreen(
             title = "Direktori Band",
             showBack = false,
             currentRole = currentRole,
-            onOpenAccount = onOpenAccount,
-            // Akun sudah ada di navbar bawah.
-            showAccountButton = false
+            onOpenAccount = onOpenAccount
         )
 
         PrimaryTabRow(

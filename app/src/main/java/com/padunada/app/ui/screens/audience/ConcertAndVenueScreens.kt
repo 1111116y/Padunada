@@ -25,19 +25,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Accessible
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Map
-import androidx.compose.material.icons.rounded.Storefront
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -57,12 +52,10 @@ import com.padunada.app.model.EditorialStatus
 import com.padunada.app.model.TicketAvailabilityStatus
 import com.padunada.app.ui.components.EditorialStatusBadge
 import com.padunada.app.ui.components.PadunadaTopBar
-import com.padunada.app.ui.components.RestrictedViewBadge
 import com.padunada.app.ui.components.SemanticTagBadge
 import com.padunada.app.ui.components.SpatialFloorPlanCanvas
 import com.padunada.app.ui.components.StageIllustrationBanner
 import com.padunada.app.ui.components.TicketAvailabilityBadge
-import com.padunada.app.ui.components.WheelchairAccessBadge
 import com.padunada.app.ui.components.formatRupiah
 import com.padunada.app.ui.theme.CardSurface
 import com.padunada.app.ui.theme.CharcoalText
@@ -70,8 +63,6 @@ import com.padunada.app.ui.theme.CreamBackground
 import com.padunada.app.ui.theme.DeepTeal
 import com.padunada.app.ui.theme.MintTint
 import com.padunada.app.ui.theme.MutedSlate
-import com.padunada.app.ui.theme.OrangeSoftTint
-import com.padunada.app.ui.theme.RestrictedViewAmber
 import com.padunada.app.ui.theme.RestrictedViewBg
 import com.padunada.app.ui.theme.SoftBeige
 import com.padunada.app.ui.theme.StatusCancelledBg
@@ -80,8 +71,6 @@ import com.padunada.app.ui.theme.StatusPostponedBg
 import com.padunada.app.ui.theme.StatusPostponedFg
 import com.padunada.app.ui.theme.SubtleOutline
 import com.padunada.app.ui.theme.VibrantOrange
-import com.padunada.app.ui.theme.WheelchairBg
-import com.padunada.app.ui.theme.WheelchairBlue
 import com.padunada.app.viewmodel.PadunadaViewModel
 
 /**
@@ -177,12 +166,14 @@ fun ConcertDetailScreen(
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = DeepTeal
                             )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = concert.artistNamesDisplay,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = VibrantOrange
-                            )
+                            concert.announcedArtists?.let { artists ->
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = artists,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = VibrantOrange
+                                )
+                            }
 
                             if (relatedBands.isNotEmpty()) {
                                 Spacer(modifier = Modifier.height(10.dp))
@@ -225,12 +216,6 @@ fun ConcertDetailScreen(
                                 actionLabel = if (mapsQuery != null) "Buka di Google Maps" else null,
                                 note = if (mapsQuery == null) "Venue simulasi — tidak ada di Google Maps" else null,
                                 onClick = mapsQuery?.let { q -> { MapsLauncher.open(mapsContext, q) } }
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            InfoLine(
-                                icon = Icons.Rounded.Storefront,
-                                label = "Kanal Resmi & Promotor",
-                                value = "${concert.officialChannel} • ${concert.promoter}"
                             )
                         }
                     }
@@ -290,116 +275,6 @@ fun ConcertDetailScreen(
                         fg = StatusPostponedFg,
                         bg = StatusPostponedBg
                     )
-                }
-            }
-
-            // Asal data tiket: simulasi vs resmi
-            concert.ticketDataNotice?.let { notice ->
-                item {
-                    NoticeCard(
-                        title = if (concert.isSimulationEvent) "Acara simulasi" else "Tentang data tiket",
-                        body = notice,
-                        fg = DeepTeal,
-                        bg = MintTint
-                    )
-                }
-            }
-
-            // Status note / Denah belum tersedia banner
-            if (!concert.hasFloorPlan || concert.statusNote.isNotBlank()) {
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (!concert.hasFloorPlan) RestrictedViewBg else SoftBeige,
-                        border = BorderStroke(1.dp, SubtleOutline),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Info,
-                                    contentDescription = null,
-                                    tint = if (!concert.hasFloorPlan) RestrictedViewAmber else DeepTeal,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = if (!concert.hasFloorPlan) "Denah belum tersedia" else "Catatan Kurasi & Status",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = DeepTeal
-                                )
-                            }
-                            if (concert.statusNote.isNotBlank()) {
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = concert.statusNote,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = CharcoalText
-                                )
-                            }
-                            if (concert.officialGuidance.isNotBlank() && !isHalted) {
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = concert.officialGuidance,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MutedSlate
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Audit Change History Banner (e.g. Jaga Irama venue pindah dari Ex Arena MTQ or Admin live updates)
-            if (concert.auditHistory.isNotEmpty()) {
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = OrangeSoftTint,
-                        border = BorderStroke(1.dp, VibrantOrange.copy(alpha = 0.45f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Rounded.History,
-                                    contentDescription = null,
-                                    tint = VibrantOrange,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Riwayat Perubahan Jadwal & Venue (${concert.auditHistory.size})",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = CharcoalText
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            concert.auditHistory.forEachIndexed { idx, entry ->
-                                if (idx > 0) {
-                                    HorizontalDivider(
-                                        color = VibrantOrange.copy(alpha = 0.2f),
-                                        modifier = Modifier.padding(vertical = 8.dp)
-                                    )
-                                }
-                                Text(
-                                    text = "${entry.fieldChanged}: ${entry.oldValue} → ${entry.newValue}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = CharcoalText
-                                )
-                                Text(
-                                    text = "${entry.adminName} • ${entry.timestamp}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MutedSlate
-                                )
-                                Text(
-                                    text = "Sumber: ${entry.sourceUrl}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = DeepTeal
-                                )
-                            }
-                        }
-                    }
                 }
             }
 
@@ -477,11 +352,6 @@ fun ConcertDetailScreen(
                                         style = MaterialTheme.typography.titleMedium,
                                         color = DeepTeal
                                     )
-                                    Text(
-                                        text = cat.unitType.label,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MutedSlate
-                                    )
                                 }
                                 Text(
                                     text = formatRupiah(cat.price),
@@ -490,13 +360,6 @@ fun ConcertDetailScreen(
                                     fontWeight = FontWeight.ExtraBold
                                 )
                             }
-
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = cat.description,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = CharcoalText
-                            )
 
                             Spacer(modifier = Modifier.height(8.dp))
                             FlowRow(
@@ -514,15 +377,6 @@ fun ConcertDetailScreen(
                                         text = "Sisa ${cat.remainingQuota} unit",
                                         fgColor = DeepTeal,
                                         bgColor = MintTint
-                                    )
-                                }
-                                if (cat.isRestrictedView) RestrictedViewBadge()
-                                if (cat.isWheelchairAccessible) WheelchairAccessBadge()
-                                if (cat.subZones.isNotEmpty()) {
-                                    SemanticTagBadge(
-                                        text = "Subzona: ${cat.subZones.joinToString(", ")}",
-                                        fgColor = CharcoalText,
-                                        bgColor = SoftBeige
                                     )
                                 }
                             }
@@ -710,8 +564,6 @@ fun VenueLocationScreen(
             return
         }
 
-        val hasRestricted = concert.categories.any { it.isRestrictedView }
-        val hasWheelchair = concert.categories.any { it.isWheelchairAccessible }
 
         LazyColumn(
             modifier = Modifier.weight(1f),
@@ -725,12 +577,6 @@ fun VenueLocationScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(18.dp)) {
-                        SemanticTagBadge(
-                            text = "SPESIFIKASI VENUE",
-                            fgColor = DeepTeal,
-                            bgColor = CreamBackground
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
                         Text(
                             text = concert.venueName,
                             style = MaterialTheme.typography.headlineSmall,
@@ -741,10 +587,10 @@ fun VenueLocationScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = CreamBackground.copy(alpha = 0.85f)
                         )
-                        Spacer(modifier = Modifier.height(12.dp))
                         val mapsContext = LocalContext.current
                         val mapsQuery = VenueLocations.mapsQuery(concert)
                         if (mapsQuery != null) {
+                            Spacer(modifier = Modifier.height(12.dp))
                             Button(
                                 onClick = { MapsLauncher.open(mapsContext, mapsQuery) },
                                 colors = ButtonDefaults.buttonColors(containerColor = VibrantOrange),
@@ -754,123 +600,6 @@ fun VenueLocationScreen(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Buka di Google Maps", color = Color.White, fontWeight = FontWeight.Bold)
                             }
-                        } else {
-                            Text(
-                                "Venue simulasi — tidak ada di Google Maps.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = CreamBackground.copy(alpha = 0.75f)
-                            )
-                        }
-                    }
-                }
-            }
-
-            item {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = CardSurface,
-                    border = BorderStroke(1.dp, SubtleOutline),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = "Keluarga Tata Ruang: ${concert.venueFamily.label}",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = DeepTeal
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = concert.venueFamily.geometryDescription,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = CharcoalText
-                        )
-
-                        HorizontalDivider(color = SubtleOutline, modifier = Modifier.padding(vertical = 12.dp))
-
-                        Text(
-                            text = if (concert.hasFloorPlan) {
-                                "Konfigurasi Panggung: ${concert.stageConfig.label}"
-                            } else {
-                                "Konfigurasi Panggung: menunggu denah acara"
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                            color = DeepTeal
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = if (concert.hasFloorPlan) {
-                                concert.stageConfig.behaviorNote
-                            } else {
-                                "Arah panggung, zona, dan penomoran ditampilkan setelah denah promotor untuk pertunjukan ini tersedia."
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = CharcoalText
-                        )
-                    }
-                }
-            }
-
-            // Accessibility & Restricted View highlights
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (hasRestricted) RestrictedViewBg else SoftBeige,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Icon(
-                                imageVector = Icons.Rounded.VisibilityOff,
-                                contentDescription = null,
-                                tint = if (hasRestricted) RestrictedViewAmber else MutedSlate
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "Pandangan Terbatas",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = CharcoalText
-                            )
-                            Text(
-                                text = if (hasRestricted) {
-                                    "Terdapat kategori bertanda penghalang/sudut miring."
-                                } else {
-                                    "Tidak ada kategori berpenghalang tercatat."
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MutedSlate
-                            )
-                        }
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (hasWheelchair) WheelchairBg else SoftBeige,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Accessible,
-                                contentDescription = null,
-                                tint = if (hasWheelchair) WheelchairBlue else MutedSlate
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "Akses Kursi Roda",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = CharcoalText
-                            )
-                            Text(
-                                text = if (hasWheelchair) {
-                                    "Tersedia area/kursi ramah kursi roda."
-                                } else {
-                                    "Mengikuti akses standar pengelola venue."
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MutedSlate
-                            )
                         }
                     }
                 }

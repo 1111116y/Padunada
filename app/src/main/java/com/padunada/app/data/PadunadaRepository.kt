@@ -102,9 +102,10 @@ class PadunadaRepository(
             modifiedConcertIds.clear()
             modifiedConcertIds += if (snapshot.seedVersion == 0) legacyModifiedIds(snapshot) else snapshot.modifiedConcertIds
             _currentRole.value = snapshot.role
-            _concerts.value = if (seedChanged) mergeConcertsWithSeed(snapshot.concerts) else snapshot.concerts
+            _concerts.value = (if (seedChanged) mergeConcertsWithSeed(snapshot.concerts) else snapshot.concerts)
+                .map(::withSeatQuotaInSync)
             _bands.value = if (seedChanged) mergeBandsWithSeed(snapshot.bands) else snapshot.bands
-            _orders.value = snapshot.orders
+            _orders.value = if (seedChanged) withRefreshedOrderTimes(snapshot.orders) else snapshot.orders
             _reports.value = snapshot.reports
             _notifications.value = snapshot.notifications
             orderCounter = snapshot.orderCounter
@@ -140,7 +141,45 @@ class PadunadaRepository(
         val seed = PadunadaSeedData.concerts
         val seedIds = seed.map { it.id }.toSet()
         val adminCreated = saved.filter { it.id !in seedIds }
-        return adminCreated + seed.map { s -> if (s.id in modifiedConcertIds) savedById[s.id] ?: s else s }
+        return adminCreated + seed.map { s ->
+            if (s.id in modifiedConcertIds) savedById[s.id]?.let { withSeedTimeIfPlaceholder(it, s) } ?: s else s
+        }
+    }
+
+    /**
+     * Label tanggal pesanan menyalin jam konser saat dibeli; ganti teks jam lama "Jam lihat sumber resmi"
+     * dengan jam konser terkini (dipanggil setelah [_concerts] digabung dengan data contoh).
+     */
+    private fun withRefreshedOrderTimes(orders: List<TicketOrder>): List<TicketOrder> {
+        val byId = _concerts.value.associateBy { it.id }
+        return orders.map { o ->
+            val concert = byId[o.concertId]
+            if (concert == null || !o.dateLabel.contains(LEGACY_TIME_PLACEHOLDER)) o
+            else o.copy(dateLabel = "${concert.dateLabel} • ${concert.timeAndTimezone}")
+        }
+    }
+
+    /**
+     * Konser yang diubah tetap memakai salinan tersimpan, tetapi teks jam lama "Jam lihat sumber resmi"
+     * bukan data asli: ganti dengan jam dari data contoh terbaru.
+     */
+    private fun withSeedTimeIfPlaceholder(saved: Concert, seed: Concert): Concert =
+        if (saved.timeAndTimezone.startsWith(LEGACY_TIME_PLACEHOLDER)) saved.copy(timeAndTimezone = seed.timeAndTimezone)
+        else saved
+
+    /**
+     * Kursi pilih sendiri: sisa kuota = jumlah kursi bernomor yang belum terjual, supaya setiap kursi yang
+     * tampil kosong benar-benar bisa dibeli (data simpanan lama bisa punya kuota yang tidak sama).
+     */
+    private fun withSeatQuotaInSync(concert: Concert): Concert {
+        if (concert.categories.none { it.unitType == TicketUnitType.SELF_SELECTED_SEAT && it.seats.isNotEmpty() }) return concert
+        return concert.copy(categories = concert.categories.map { cat ->
+            if (cat.unitType != TicketUnitType.SELF_SELECTED_SEAT || cat.seats.isEmpty()) cat
+            else {
+                val free = cat.seats.count { !it.isSold }
+                cat.copy(remainingQuota = free, isSoldOut = free == 0)
+            }
+        })
     }
 
     private fun mergeBandsWithSeed(saved: List<Band>): List<Band> {
@@ -723,6 +762,31 @@ class PadunadaRepository(
         return true
     }
 
+    /**
+     * Nomor kursi untuk kategori "kursi ditentukan sistem": nomor terkecil yang belum dipakai pesanan aktif
+     * di kategori itu, sehingga dua pembeli tidak pernah mendapat kursi yang sama dan kursi dari pesanan
+     * yang batal/kedaluwarsa bisa dipakai lagi.
+     */
+    fun assignSystemSeats(concertId: String, categoryId: String, quantity: Int): List<String> {
+        val category = _concerts.value.find { it.id == concertId }?.categories?.find { it.id == categoryId }
+            ?: return emptyList()
+        val taken = takenSystemSeatNumbers(concertId, category)
+        return generateSequence(1) { it + 1 }.filter { it !in taken }
+            .take(quantity.coerceAtLeast(0))
+            .map { "S-" + it.toString().padStart(2, '0') }
+            .toList()
+    }
+
+    private fun takenSystemSeatNumbers(concertId: String, category: TicketCategory): Set<Int> =
+        _orders.value.asSequence()
+            .filter { it.concertId == concertId && !it.paymentStatus.isClosed }
+            .filter { if (it.categoryId.isNotBlank()) it.categoryId == category.id else it.categoryName == category.name }
+            .flatMap { it.selectedSeatLabels.asSequence() }
+            .mapNotNull(::systemSeatNumber)
+            .toSet()
+
+    private fun systemSeatNumber(label: String): Int? = SYSTEM_SEAT.find(label)?.groupValues?.get(1)?.toIntOrNull()
+
     fun confirmSimulatedOrder(draft: OrderDraft, paymentMethod: PaymentMethod = PaymentMethod.BANK_TRANSFER): TicketOrder? {
         val concert = _concerts.value.find { it.id == draft.concertId } ?: return null
         // Ditunda/batal, denah belum ada, atau denah lama sedang ditinjau: aksi pesan dihentikan.
@@ -744,9 +808,13 @@ class PadunadaRepository(
             }
             TicketUnitType.SYSTEM_ASSIGNED_SEAT -> {
                 qty = draft.quantity.coerceAtLeast(1)
-                labels = draft.assignedSeatLabels.ifEmpty {
-                    val startNum = (10..32).random()
-                    List(qty) { idx -> "Baris S-${startNum + idx}" }
+                // Pakai nomor dari ringkasan bila masih kosong semua; selain itu tetapkan ulang.
+                val taken = takenSystemSeatNumbers(concert.id, category)
+                val drafted = draft.assignedSeatLabels.mapNotNull(::systemSeatNumber)
+                labels = if (drafted.size == qty && drafted.distinct().size == qty && drafted.none { it in taken }) {
+                    draft.assignedSeatLabels
+                } else {
+                    assignSystemSeats(concert.id, category.id, qty)
                 }
             }
             TicketUnitType.TABLE_OR_SESSION -> {
@@ -1092,6 +1160,10 @@ class PadunadaRepository(
     }
 
     companion object {
+        /** Teks jam pengganti dari data contoh versi lama (sebelum jam pertunjukan diisi). */
+        private const val LEGACY_TIME_PLACEHOLDER = "Jam lihat sumber resmi"
+        /** Nomor kursi ditentukan sistem di label pesanan, mis. "S-07" atau label lama "Baris S-21". */
+        private val SYSTEM_SEAT = Regex("""\bS-(\d+)""")
         /** Notifikasi yang disimpan paling banyak (terlama dibuang). */
         const val MAX_NOTIFICATIONS = 60
         /** Lama waktu pembeli mengirim bukti bayar sebelum kursi dilepas. */

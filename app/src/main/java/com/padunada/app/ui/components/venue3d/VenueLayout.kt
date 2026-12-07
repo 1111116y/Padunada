@@ -128,6 +128,7 @@ class VenueLayout(val concert: Concert) {
     }
     val stageRadius360 = min(planW, planD) * 0.12f
     val bStageCenter = Vec3(px(0.5f), 0f, pz(0.42f))
+    val bStageRadius = min(planW, planD) * 0.06f
     val stageHeight = when (family) {
         VenueFamily.STADIUM, VenueFamily.OPEN_FIELD, VenueFamily.MULTI_STAGE -> 2.0f
         VenueFamily.CLUB_INTIMATE -> 0.6f
@@ -204,7 +205,8 @@ class VenueLayout(val concert: Concert) {
             stageRects.forEach { st ->
                 if (st.x0 < rect.x1 && st.x1 > rect.x0 && st.z1 > z0 && st.z1 < rect.z1) z0 = max(z0, st.z1 + 0.6f)
             }
-            Vec3(rect.cx, y + 1.65f, (z0 + rect.z1) / 2f)
+            val p = Vec3(rect.cx, y + 1.65f, (z0 + rect.z1) / 2f)
+            besideRunway(rect, p) ?: p
         }
         return ZoneSection(
             category = cat,
@@ -219,6 +221,27 @@ class VenueLayout(val concert: Concert) {
             focusDistance = max(14f, max(rect.width, rect.depth) * 1.25f),
             povPoint = pov
         )
+    }
+
+    /**
+     * Catwalk dan B-stage bukan tempat penonton: bila titik POV zona jatuh di atasnya (zona yang dibelah
+     * catwalk), pindahkan ke tengah bagian zona di kiri catwalk (sisi kiri penonton, subzona pertama).
+     */
+    private fun besideRunway(rect: FloorRect, p: Vec3): Vec3? {
+        if (stageConfig != StageConfig.CATWALK_B_STAGE) return null
+        val walk = stageRects[1]
+        val margin = 1.5f
+        val onWalk = p.x > walk.x0 - margin && p.x < walk.x1 + margin && p.z > walk.z0 - margin && p.z < walk.z1 + margin
+        val dbx = p.x - bStageCenter.x
+        val dbz = p.z - bStageCenter.z
+        val onB = dbx * dbx + dbz * dbz < (bStageRadius + margin) * (bStageRadius + margin)
+        if (!onWalk && !onB) return null
+        val edge = min(walk.x0, bStageCenter.x - bStageRadius) - margin
+        if (edge - rect.x0 < 2f) return null
+        var z0 = rect.z0
+        val main = stageRects[0]
+        if (main.x0 < edge && main.x1 > rect.x0 && main.z1 > z0 && main.z1 < rect.z1) z0 = max(z0, main.z1 + 0.6f)
+        return Vec3((rect.x0 + edge) / 2f, p.y, (z0 + rect.z1) / 2f)
     }
 
     // ---------- Tribun berundak persegi ----------

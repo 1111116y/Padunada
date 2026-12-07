@@ -104,7 +104,7 @@ fun AccountInfoScreen(doc: AccountInfoDoc, onBack: () -> Unit) {
             .fillMaxSize()
             .background(CreamBackground)
     ) {
-        PadunadaTopBar(title = doc.title, showBack = true, onBack = onBack, showAccountButton = false)
+        PadunadaTopBar(title = doc.title, showBack = true, onBack = onBack)
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 32.dp),

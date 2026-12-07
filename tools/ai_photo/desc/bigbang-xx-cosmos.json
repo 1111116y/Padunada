@@ -1,0 +1,12 @@
+{
+  "title": "Jakarta International Stadium (BIGBANG — XX: COSMOS)",
+  "subject": "a huge K-pop stadium concert with a round 360-degree centre stage inside a large oval football stadium in Jakarta, Indonesia, at golden hour",
+  "materials": "blue plastic stadium seats in curved tiers, a white ring-shaped stadium roof, a real green grass football pitch with white lines, a red running track, a round black 360-degree stage in the middle of the pitch with a ring of lights, asphalt parking lots and roads, a dense city of low-rise buildings and trees",
+  "lighting": "warm golden-hour sun with soft haze over the city, spotlights from the round centre stage beaming outward in every direction over the crowd, real fans in the crowd and in the stands",
+  "images": {
+    "overview": "an aerial view of the oval stadium: the white ring roof over the blue seat tiers, the green pitch with the round stage in the middle surrounded by the standing crowd, the parking lots, the roads, the trees and the dense city around it",
+    "zone_bb-cosmos-ring": "a tilted high view over the pitch: the blue seat tiers and the red running track at the corners, the green pitch with white lines, the round 360-degree stage in the middle with spotlights beaming outward in every direction, and the standing crowd in a square area all around it",
+    "zone_bb-tribun-selatan": "a high view from the south stand: the city at the top, the far white roof and blue seat tiers, the red running track, the green pitch with white lines, and the square standing area with the round centre stage and its outward spotlights in the middle",
+    "zone_bb-tribun-timur": "a view from the east stand: the city at the top, the white roof and two tiers of blue seats on the far side, the red running track, and the empty green pitch with white lines in the foreground"
+  }
+}

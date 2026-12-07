@@ -39,7 +39,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,11 +52,8 @@ import com.padunada.app.model.OrderDraft
 import com.padunada.app.model.SeatItem
 import com.padunada.app.model.TicketUnitType
 import com.padunada.app.ui.components.PadunadaTopBar
-import com.padunada.app.ui.components.RestrictedViewBadge
 import com.padunada.app.ui.components.SemanticTagBadge
 import com.padunada.app.ui.components.SpatialFloorPlanCanvas
-import com.padunada.app.ui.components.VipSeatMapCanvas
-import com.padunada.app.ui.components.WheelchairAccessBadge
 import com.padunada.app.ui.components.formatRupiah
 import com.padunada.app.ui.theme.CardSurface
 import com.padunada.app.ui.theme.CharcoalText
@@ -280,18 +276,6 @@ fun SelectTicketScreen(
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = cat.unitType.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = DeepTeal
-                        )
-                        Text(
-                            text = cat.unitType.helperText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MutedSlate
-                        )
-
                         Spacer(modifier = Modifier.height(8.dp))
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -301,15 +285,6 @@ fun SelectTicketScreen(
                                 SemanticTagBadge("Terjual Habis ✕", Color.White, SoldOutDark)
                             } else {
                                 SemanticTagBadge("Tersedia (${cat.remainingQuota})", DeepTeal, MintTint)
-                            }
-                            if (cat.isRestrictedView) RestrictedViewBadge()
-                            if (cat.isWheelchairAccessible) WheelchairAccessBadge()
-                            if (cat.subZones.isNotEmpty()) {
-                                SemanticTagBadge(
-                                    text = "Subzona: ${cat.subZones.joinToString(", ")}",
-                                    fgColor = CharcoalText,
-                                    bgColor = SoftBeige
-                                )
                             }
                         }
 
@@ -414,7 +389,7 @@ fun SelectTicketScreen(
                                                     Text(
                                                         text = when {
                                                             unit.isSold -> "Habis ✕"
-                                                            chosen -> "Terpilih ✓"
+                                                            chosen -> "Terpilih"
                                                             else -> "Pilih"
                                                         },
                                                         style = MaterialTheme.typography.labelMedium,
@@ -428,7 +403,7 @@ fun SelectTicketScreen(
 
                                 TicketUnitType.SELF_SELECTED_SEAT -> {
                                     Text(
-                                        text = "Klik tombol di bawah untuk memilih nomor kursi bernomor di denah VIP (KT 08) beserta simulasi Lihat dari Kursi.",
+                                        text = "Kursi dipilih langsung di denah: ketuk kursi di foto/3D (maks. 6), lihat pandangannya, lalu lanjut ke ringkasan.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = DeepTeal
                                     )
@@ -482,7 +457,7 @@ fun SelectTicketScreen(
                                 onOpenVipSeatPicker(selectedCategory.id)
                             } else {
                                 val assigned = if (selectedCategory.unitType == TicketUnitType.SYSTEM_ASSIGNED_SEAT) {
-                                    List(quantity) { idx -> "S-${14 + idx}" }
+                                    viewModel.assignSystemSeats(concert.id, selectedCategory.id, quantity)
                                 } else emptyList()
                                 viewModel.setOrderDraft(
                                     OrderDraft(
@@ -504,7 +479,7 @@ fun SelectTicketScreen(
                     ) {
                         Text(
                             text = if (selectedCategory.unitType == TicketUnitType.SELF_SELECTED_SEAT) {
-                                "Pilih Nomor Kursi →"
+                                "Pilih Kursi di Denah →"
                             } else {
                                 "Lanjut Ringkasan →"
                             },
@@ -512,236 +487,6 @@ fun SelectTicketScreen(
                             fontWeight = FontWeight.Bold
                         )
                     }
-                }
-            }
-        }
-    }
-}
-
-/**
- * KT 08 Pilih Kursi VIP: Pemetaan kursi bernomor per tingkat/blok/baris (mis. B-12, B-13),
- * multi-select kursi, harga dinamis, dan simulasi interaktif "Lihat dari Kursi".
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun SelectVipSeatScreen(
-    concertId: String,
-    categoryId: String,
-    initialSeatId: String?,
-    viewModel: PadunadaViewModel,
-    onBack: () -> Unit,
-    onProceedToSummary: () -> Unit,
-    onOpenSeat3D: (seatId: String?) -> Unit,
-    onOpenAccount: () -> Unit
-) {
-    val currentRole by viewModel.currentRole.collectAsState()
-    val concerts by viewModel.concerts.collectAsState()
-    val concert = concerts.find { it.id == concertId }
-    val category = concert?.categories?.find { it.id == categoryId }
-
-    // Saveable agar pilihan bertahan saat membuka Denah 3D lalu kembali; kursi dari 3D ikut terpilih.
-    var selectedSeatIds by rememberSaveable(
-        concertId, categoryId, initialSeatId,
-        saver = listSaver(save = { it.value.toList() }, restore = { mutableStateOf(it.toSet()) })
-    ) {
-        val initial = category?.seats?.find { it.id == initialSeatId && !it.isSold }
-        mutableStateOf(setOfNotNull(initial?.id))
-    }
-
-    if (concert == null || category == null) {
-        Column(modifier = Modifier.fillMaxSize().background(CreamBackground)) {
-            PadunadaTopBar(title = "Pilih Kursi VIP", showBack = true, onBack = onBack, onOpenAccount = onOpenAccount)
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Kategori kursi tidak ditemukan.", color = MutedSlate)
-            }
-        }
-        return
-    }
-
-    val toggleSeat: (SeatItem) -> Unit = { seat ->
-        if (!seat.isSold) {
-            selectedSeatIds = if (seat.id in selectedSeatIds) {
-                selectedSeatIds - seat.id
-            } else if (selectedSeatIds.size < 6) {
-                selectedSeatIds + seat.id
-            } else {
-                selectedSeatIds
-            }
-        }
-    }
-
-    val selectedSeats = category.seats.filter { it.id in selectedSeatIds }
-    val seatsByRow = category.seats.groupBy { it.row }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(CreamBackground)
-    ) {
-        PadunadaTopBar(
-            title = "Pilih Kursi VIP",
-            showBack = true,
-            onBack = onBack,
-            currentRole = currentRole,
-            onOpenAccount = onOpenAccount
-        )
-
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "${category.name} • ${concert.title}",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = DeepTeal
-                        )
-                        Text(
-                            text = "${formatRupiah(category.price)} / kursi • Maks. 6 kursi",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MutedSlate
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = { onOpenSeat3D(selectedSeats.lastOrNull()?.id) },
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, DeepTeal)
-                    ) {
-                        Icon(Icons.Rounded.Visibility, contentDescription = null, tint = DeepTeal, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text("Lihat dari Kursi", style = MaterialTheme.typography.labelMedium, color = DeepTeal)
-                    }
-                }
-            }
-
-            item {
-                VipSeatMapCanvas(
-                    seats = category.seats,
-                    selectedSeatIds = selectedSeatIds,
-                    stageConfig = concert.stageConfig,
-                    onToggleSeat = toggleSeat
-                )
-            }
-
-            item {
-                Text(
-                    text = "Ketuk Nomor Kursi (Sinkron dengan Peta)",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = DeepTeal
-                )
-            }
-
-            seatsByRow.forEach { (rowLabel, rowSeats) ->
-                item(key = "row-$rowLabel") {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = CardSurface,
-                        border = BorderStroke(1.dp, SubtleOutline),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Text(
-                                text = "Baris $rowLabel • Elevasi ${rowSeats.firstOrNull()?.elevationMeters?.toInt() ?: 2}m",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = DeepTeal
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                rowSeats.forEach { seat ->
-                                    val isSel = seat.id in selectedSeatIds
-                                    val bg = when {
-                                        seat.isSold -> SoldOutDark
-                                        isSel -> VibrantOrange
-                                        seat.isWheelchairAccessible -> WheelchairBlue
-                                        else -> SoftBeige
-                                    }
-                                    val fg = when {
-                                        seat.isSold || isSel || seat.isWheelchairAccessible -> Color.White
-                                        else -> CharcoalText
-                                    }
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = bg,
-                                        border = if (isSel) BorderStroke(1.5.dp, CharcoalText) else null,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .clickable(enabled = !seat.isSold) { toggleSeat(seat) }
-                                    ) {
-                                        Text(
-                                            text = when {
-                                                seat.isSold -> "${seat.id} ✕"
-                                                isSel -> "${seat.id} ✓"
-                                                seat.isWheelchairAccessible -> "${seat.id} ♿"
-                                                else -> seat.id
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = fg,
-                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Sticky bottom summary
-        Surface(color = CardSurface, shadowElevation = 8.dp, modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (selectedSeats.isEmpty()) {
-                            "Belum ada kursi dipilih"
-                        } else {
-                            "Kursi: ${selectedSeats.joinToString(", ") { it.id }}"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = DeepTeal
-                    )
-                    Text(
-                        text = formatRupiah(category.price * selectedSeats.size),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = VibrantOrange,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                }
-
-                Button(
-                    enabled = selectedSeats.isNotEmpty(),
-                    onClick = {
-                        viewModel.setOrderDraft(
-                            OrderDraft(
-                                concertId = concert.id,
-                                categoryId = category.id,
-                                selectedSeatIds = selectedSeats.map { it.id },
-                                quantity = selectedSeats.size
-                            )
-                        )
-                        onProceedToSummary()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = VibrantOrange),
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)
-                ) {
-                    Text("Ringkasan (${selectedSeats.size})", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             }
         }

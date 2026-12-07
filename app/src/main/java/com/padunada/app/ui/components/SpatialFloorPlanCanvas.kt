@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CenterFocusStrong
-import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -42,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -93,24 +93,6 @@ fun SpatialFloorPlanCanvas(
     val textMeasurer = rememberTextMeasurer()
 
     Column(modifier = modifier.fillMaxWidth()) {
-        // Petunjuk interaksi di luar kanvas agar tidak menutupi panggung atau zona.
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.ZoomIn,
-                contentDescription = null,
-                tint = DeepTeal,
-                modifier = Modifier.size(14.dp)
-            )
-            Spacer(modifier = Modifier.width(5.dp))
-            Text(
-                text = "Cubiti/geser untuk zoom • Ketuk zona",
-                style = MaterialTheme.typography.labelSmall,
-                color = DeepTeal
-            )
-        }
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = DeepTealDark,
@@ -236,7 +218,7 @@ fun FloorPlanLegendRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         LegendChip(color = LightTeal, label = if (showSeatItems) "Tersedia" else "Zona Tersedia")
-        LegendChip(color = VibrantOrange, label = "Terpilih ✓")
+        LegendChip(color = VibrantOrange, label = "Terpilih")
         LegendChip(color = SoldOutDark, label = "Terjual ✕")
         LegendChip(color = RestrictedViewAmber, label = "Terbatas")
     }
@@ -326,11 +308,14 @@ private fun DrawScope.drawStageShape(
         fontSize = 10.sp,
         color = CreamBackground
     )
+    // Garis tepi gelap (setengahnya di luar bentuk) memisahkan panggung dari zona terpilih yang juga oranye.
+    val outline = Stroke(width = 4.dp.toPx())
 
     when (stageConfig) {
         StageConfig.STAGE_360 -> {
             val center = Offset(w * 0.5f, h * 0.5f)
             val r = minOf(w, h) * 0.13f
+            drawCircle(color = StageOutline, radius = r, center = center, style = outline)
             drawCircle(color = VibrantOrange, radius = r, center = center)
             drawCircle(
                 color = CreamBackground.copy(alpha = 0.7f),
@@ -345,25 +330,33 @@ private fun DrawScope.drawStageShape(
             )
         }
         StageConfig.CATWALK_B_STAGE -> {
-            // Main stage
-            drawRoundRect(
-                color = VibrantOrange,
-                topLeft = Offset(w * 0.30f, h * 0.08f),
-                size = Size(w * 0.40f, h * 0.11f),
-                cornerRadius = CornerRadius(8.dp.toPx())
-            )
-            // Catwalk stem
-            drawRect(
-                color = VibrantOrange,
-                topLeft = Offset(w * 0.46f, h * 0.18f),
-                size = Size(w * 0.08f, h * 0.22f)
-            )
-            // B-Stage
-            drawCircle(
-                color = VibrantOrange,
-                radius = minOf(w, h) * 0.06f,
-                center = Offset(w * 0.5f, h * 0.42f)
-            )
+            // Garis gelap dulu untuk semua bagian, lalu isinya: garis hanya tampak di tepi luar gabungan
+            // panggung + catwalk + B-stage, jadi tetap terlihat di atas zona terpilih yang juga oranye.
+            for (style in listOf(outline, Fill)) {
+                val color = if (style === outline) StageOutline else VibrantOrange
+                // Main stage
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(w * 0.30f, h * 0.08f),
+                    size = Size(w * 0.40f, h * 0.11f),
+                    cornerRadius = CornerRadius(8.dp.toPx()),
+                    style = style
+                )
+                // Catwalk stem
+                drawRect(
+                    color = color,
+                    topLeft = Offset(w * 0.46f, h * 0.18f),
+                    size = Size(w * 0.08f, h * 0.22f),
+                    style = style
+                )
+                // B-Stage
+                drawCircle(
+                    color = color,
+                    radius = minOf(w, h) * 0.06f,
+                    center = Offset(w * 0.5f, h * 0.42f),
+                    style = style
+                )
+            }
             val measured = textMeasurer.measure("PANGGUNG + CATWALK", style = labelStyle)
             drawText(
                 textLayoutResult = measured,
@@ -371,6 +364,8 @@ private fun DrawScope.drawStageShape(
             )
         }
         StageConfig.MULTI_STAGE -> {
+            drawRoundRect(StageOutline, Offset(w * 0.14f, h * 0.10f), Size(w * 0.30f, h * 0.11f), CornerRadius(8.dp.toPx()), style = outline)
+            drawRoundRect(StageOutline, Offset(w * 0.56f, h * 0.10f), Size(w * 0.30f, h * 0.11f), CornerRadius(8.dp.toPx()), style = outline)
             drawRoundRect(
                 color = VibrantOrange,
                 topLeft = Offset(w * 0.14f, h * 0.10f),
@@ -389,6 +384,7 @@ private fun DrawScope.drawStageShape(
             drawText(m2, topLeft = Offset(w * 0.71f - m2.size.width / 2f, h * 0.125f))
         }
         else -> {
+            drawRoundRect(StageOutline, Offset(w * 0.28f, h * 0.08f), Size(w * 0.44f, h * 0.12f), CornerRadius(10.dp.toPx()), style = outline)
             drawRoundRect(
                 color = VibrantOrange,
                 topLeft = Offset(w * 0.28f, h * 0.08f),
@@ -403,6 +399,9 @@ private fun DrawScope.drawStageShape(
         }
     }
 }
+
+/** Warna garis tepi panggung, sama dengan latar kanvas denah. */
+private val StageOutline = DeepTealDark
 
 /** Bidang panggung per konfigurasi; harus sama dengan geometri di [drawStageShape]. */
 private fun stageBounds(stageConfig: StageConfig, w: Float, h: Float): List<Rect> = when (stageConfig) {
@@ -461,11 +460,8 @@ private fun DrawScope.drawZoneBlock(
         style = Stroke(width = if (isSelected) 2.5.dp.toPx() else 1.5.dp.toPx())
     )
 
-    val prefix = when {
-        cat.isSoldOut -> "✕ "
-        isSelected -> "✓ "
-        else -> ""
-    }
+    // Zona terpilih cukup ditandai warna oranye dan garis putih; zona habis tetap diberi tanda ✕.
+    val prefix = if (cat.isSoldOut) "✕ " else ""
     // Zona sempit: buang keterangan dalam kurung (status terbatas/kursi roda sudah tampak dari warna garis)
     // supaya kata tidak terpotong di tengah.
     val isNarrow = zw < 120.dp.toPx()
@@ -475,63 +471,73 @@ private fun DrawScope.drawZoneBlock(
     val pad = if (isNarrow) 2.dp.toPx() else 4.dp.toPx()
 
     // Panggung yang menembus zona (mis. catwalk di tengah pit) memotong ruang label. Label ditaruh di
-    // rentang horizontal terlebar yang tidak tertutup panggung.
+    // rentang horizontal yang tidak tertutup panggung. Bila zona terbelah dua bagian yang sama lebar
+    // (pit kiri & kanan catwalk) dan zonanya memang punya dua subzona, label tampil di kedua sisi supaya
+    // seimbang, masing-masing dengan nama subzonanya.
     val zoneRect = Rect(Offset(left, top), Size(zw, zh))
     val blockers = avoidRects.filter { it.overlaps(zoneRect) }.sortedBy { it.left }
-    var labelLeft = left + pad
-    var labelRight = left + zw - pad
-    if (blockers.isNotEmpty()) {
-        var cursor = left + pad
-        var bestStart = cursor
-        var bestEnd = cursor
-        blockers.forEach { b ->
-            val end = b.left - pad
-            if (end - cursor > bestEnd - bestStart) {
-                bestStart = cursor
-                bestEnd = end
+    val minSpan = 40.dp.toPx()
+    val spans = mutableListOf<Pair<Float, Float>>()
+    var cursor = left + pad
+    blockers.forEach { b ->
+        if (b.left - pad - cursor >= minSpan) spans += cursor to (b.left - pad)
+        cursor = maxOf(cursor, b.right + pad)
+    }
+    if (left + zw - pad - cursor >= minSpan) spans += cursor to (left + zw - pad)
+
+    val widest = spans.sortedByDescending { it.second - it.first }
+    val placements: List<Pair<Pair<Float, Float>, String>> = when {
+        blockers.isEmpty() || spans.isEmpty() -> listOf((left + pad to left + zw - pad) to label)
+        // Hanya zona yang memang dua bagian (dua subzona, mis. Pit Kiri & Pit Kanan) yang diberi dua label.
+        cat.subZones.size == 2 && widest.size >= 2 && run {
+            val ratio = (widest[1].second - widest[1].first) / (widest[0].second - widest[0].first)
+            ratio >= 0.5f
+        } -> {
+            val pair = widest.take(2).sortedBy { it.first }
+            pair.mapIndexed { i, span ->
+                val sub = cat.subZones[i]
+                // "VIP Soundcheck Pit" + "Pit Kiri" → "VIP Soundcheck" / "Pit Kiri" (tanpa kata dobel).
+                val head = if (label.substringAfterLast(' ').equals(sub.substringBefore(' '), ignoreCase = true)) {
+                    label.substringBeforeLast(' ')
+                } else label
+                span to "$head\n$sub"
             }
-            cursor = maxOf(cursor, b.right + pad)
         }
-        if (left + zw - pad - cursor > bestEnd - bestStart) {
-            bestStart = cursor
-            bestEnd = left + zw - pad
-        }
-        if (bestEnd - bestStart >= 40.dp.toPx()) {
-            labelLeft = bestStart
-            labelRight = bestEnd
-        }
+        else -> listOf(widest.first() to label)
     }
 
-    val maxTextWidth = (labelRight - labelLeft).toInt().coerceAtLeast(1)
     val maxTextHeight = (zh - pad * 2).coerceAtLeast(1f)
     val lineHeightPx = 13.sp.toPx()
     // Label dibungkus di dalam ruang yang tersedia; zona sempit (mis. balkon samping) mendapat lebih banyak baris.
-    val maxLines = (maxTextHeight / lineHeightPx).toInt().coerceIn(1, 3)
-    val measured = textMeasurer.measure(
-        text = label,
-        style = TextStyle(
-            fontFamily = PlusJakartaSansFontFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = if (isNarrow) 8.sp else 10.sp,
-            color = labelColor,
-            textAlign = TextAlign.Center
-        ),
-        overflow = TextOverflow.Ellipsis,
-        maxLines = maxLines,
-        constraints = Constraints(maxWidth = maxTextWidth)
-    )
-    val textW = measured.size.width.toFloat()
-    val textH = measured.size.height.toFloat()
-    val textX = labelLeft + (labelRight - labelLeft - textW) / 2f
-    val centeredY = top + (zh - textH) / 2f
-    // Masih tertimpa (mis. panggung 360° di tengah ring): turunkan ke bawah zona.
-    val textY = if (avoidRects.any { it.overlaps(Rect(Offset(textX, centeredY), Size(textW, textH))) }) {
-        top + zh - textH - pad
-    } else {
-        centeredY
-    }
-    clipRect(left = left, top = top, right = left + zw, bottom = top + zh) {
-        drawText(measured, topLeft = Offset(textX, textY))
+    val maxLines = (maxTextHeight / lineHeightPx).toInt().coerceIn(1, 4)
+    placements.forEach { (span, text) ->
+        val (labelLeft, labelRight) = span
+        val measured = textMeasurer.measure(
+            text = text,
+            style = TextStyle(
+                fontFamily = PlusJakartaSansFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = if (isNarrow) 8.sp else 10.sp,
+                color = labelColor,
+                textAlign = TextAlign.Center
+            ),
+            overflow = TextOverflow.Ellipsis,
+            maxLines = maxLines,
+            constraints = Constraints(maxWidth = (labelRight - labelLeft).toInt().coerceAtLeast(1))
+        )
+        val textW = measured.size.width.toFloat()
+        val textH = measured.size.height.toFloat()
+        val textX = labelLeft + (labelRight - labelLeft - textW) / 2f
+        val centeredY = top + (zh - textH) / 2f
+        // Masih tertimpa (mis. panggung 360° di tengah ring): turunkan ke bawah zona.
+        val textY = if (avoidRects.any { it.overlaps(Rect(Offset(textX, centeredY), Size(textW, textH))) }) {
+            top + zh - textH - pad
+        } else {
+            centeredY
+        }
+        clipRect(left = left, top = top, right = left + zw, bottom = top + zh) {
+            drawText(measured, topLeft = Offset(textX, textY))
+        }
     }
 }
 
