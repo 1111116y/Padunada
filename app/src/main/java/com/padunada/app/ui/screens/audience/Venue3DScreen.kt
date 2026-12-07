@@ -1,5 +1,6 @@
 package com.padunada.app.ui.screens.audience
 
+import android.widget.Toast
 import com.padunada.app.ui.components.venue3d.VenueAsset
 import com.padunada.app.ui.components.venue3d.VenueCameras
 import com.padunada.app.ui.components.venue3d.VenuePhotos
@@ -72,7 +73,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -87,6 +88,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.padunada.app.model.Concert
 import com.padunada.app.model.SeatItem
 import com.padunada.app.model.TicketCategory
+import com.padunada.app.model.TicketUnitType
 import com.padunada.app.ui.components.formatRupiah
 import com.padunada.app.ui.components.venue3d.CameraFlight
 import com.padunada.app.ui.components.venue3d.CameraPose
@@ -135,8 +137,7 @@ fun Venue3DScreen(
     startInPov: Boolean,
     viewModel: PadunadaViewModel,
     onBack: () -> Unit,
-    onChooseTicket: (categoryId: String) -> Unit,
-    onChooseSeat: (categoryId: String, seatId: String) -> Unit
+    onProceedToSummary: () -> Unit
 ) {
     val concerts by viewModel.concerts.collectAsState()
     val concert = concerts.find { it.id == concertId }
@@ -165,9 +166,23 @@ fun Venue3DScreen(
     var use3D by rememberSaveable(concertId) { mutableStateOf(false) }
     // Zona/kursi/langkah terkini, dibawa saat berpindah antara mode Foto dan 3D.
     var curCat by rememberSaveable(concertId) { mutableStateOf(initialCategoryId) }
-    var curSeat by rememberSaveable(concertId) { mutableStateOf(initialSeatId) }
     var curPov by rememberSaveable(concertId) { mutableStateOf(startInPov) }
-    val onSelection: (String?, String?, Boolean) -> Unit = { c, seat, pov -> curCat = c; curSeat = seat; curPov = pov }
+    val onSelection: (String?, Boolean) -> Unit = { c, pov -> curCat = c; curPov = pov }
+    // Kursi/jumlah/meja yang dipilih langsung di denah; dibawa saat berpindah Foto ⇄ 3D.
+    val pick = rememberSaveable(concertId, saver = VenuePick.Saver) {
+        VenuePick(initialCategoryId, listOfNotNull(initialSeatId))
+    }
+    // "Ringkasan" langsung dari denah: draf pesanan dibuat di sini, tanpa halaman pilih kursi terpisah.
+    val onOrder: (TicketCategory) -> Unit = { cat ->
+        val latest = viewModel.concerts.value.find { it.id == concertId }
+        val draft = latest?.categories?.find { it.id == cat.id }?.let { fresh ->
+            pick.draft(latest, fresh) { n -> viewModel.assignSystemSeats(concertId, fresh.id, n) }
+        }
+        if (draft != null) {
+            viewModel.setOrderDraft(draft)
+            onProceedToSummary()
+        }
+    }
     val photoSet = (photoLoad as? PhotoLoad.Done)?.set
     if (photoLoad is PhotoLoad.Loading) {
         Box(Modifier.fillMaxSize().background(DeepTealDark), contentAlignment = Alignment.Center) {
@@ -180,11 +195,10 @@ fun Venue3DScreen(
             concert = concert,
             photos = photoSet,
             initialCategoryId = curCat,
-            initialSeatId = curSeat,
             startInPov = curPov,
+            pick = pick,
             onBack = onBack,
-            onChooseTicket = onChooseTicket,
-            onChooseSeat = onChooseSeat,
+            onOrder = onOrder,
             onSwitchTo3D = { use3D = true },
             onSelectionChange = onSelection
         )
@@ -211,11 +225,10 @@ fun Venue3DScreen(
         concert = concert,
         asset = ready.mesh,
         initialCategoryId = curCat,
-        initialSeatId = curSeat,
         startInPov = curPov,
+        pick = pick,
         onBack = onBack,
-        onChooseTicket = onChooseTicket,
-        onChooseSeat = onChooseSeat,
+        onOrder = onOrder,
         onSwitchToPhoto = if (photoSet != null) ({ use3D = false }) else null,
         onSelectionChange = onSelection
     )
@@ -236,14 +249,14 @@ private fun Venue3DContent(
     concert: Concert,
     asset: FloatArray?,
     initialCategoryId: String?,
-    initialSeatId: String?,
     startInPov: Boolean,
+    pick: VenuePick,
     onBack: () -> Unit,
-    onChooseTicket: (String) -> Unit,
-    onChooseSeat: (String, String) -> Unit,
+    onOrder: (TicketCategory) -> Unit,
     onSwitchToPhoto: (() -> Unit)? = null,
-    onSelectionChange: (categoryId: String?, seatId: String?, inView: Boolean) -> Unit = { _, _, _ -> }
+    onSelectionChange: (categoryId: String?, inView: Boolean) -> Unit = { _, _ -> }
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val textMeasurer = rememberTextMeasurer()
     val layout = remember(concert) { VenueLayout(concert) }
@@ -252,7 +265,6 @@ private fun Venue3DContent(
     val span = model.worldSpan
 
     val initialCat = concert.categories.find { it.id == initialCategoryId }
-    val initialSeat = initialCat?.seats?.find { it.id == initialSeatId }
 
     var step by remember {
         mutableStateOf(
@@ -264,12 +276,14 @@ private fun Venue3DContent(
         )
     }
     var selectedCatId by remember { mutableStateOf(initialCat?.id) }
-    var selectedSeatId by remember { mutableStateOf(initialSeat?.id) }
 
     val selectedCat = concert.categories.find { it.id == selectedCatId }
-    val selectedSeat = selectedCat?.seats?.find { it.id == selectedSeatId }
-    LaunchedEffect(selectedCatId, selectedSeatId, step) {
-        onSelectionChange(if (step == Step3D.ZONE) null else selectedCatId, selectedSeatId, step == Step3D.VIEW)
+    // Kursi terpilih (bisa beberapa); POV dan keterangan memakai kursi terakhir yang diketuk.
+    val pickedSeatIds = selectedCat?.let { pick.seatIds(it) }.orEmpty()
+    val selectedSeat = selectedCat?.let { pick.seats(it).lastOrNull() }
+    val selectedSeatId = selectedSeat?.id
+    LaunchedEffect(selectedCatId, step) {
+        onSelectionChange(if (step == Step3D.ZONE) null else selectedCatId, step == Step3D.VIEW)
     }
 
     // ---- Pose kamera per langkah ----
@@ -389,10 +403,7 @@ private fun Venue3DContent(
     fun back() {
         when (step) {
             Step3D.VIEW -> goTo(Step3D.SEAT)
-            Step3D.SEAT -> {
-                selectedSeatId = null
-                goTo(Step3D.ZONE)
-            }
+            Step3D.SEAT -> goTo(Step3D.ZONE)
             Step3D.ZONE -> onBack()
         }
     }
@@ -432,7 +443,8 @@ private fun Venue3DContent(
         selectedCategoryId = if (step == Step3D.VIEW) null else selectedCatId,
         focusCategoryId = if (step != Step3D.ZONE) selectedCatId else null,
         selectedSeatId = selectedSeatId,
-        hiddenSeatId = if (step == Step3D.VIEW) selectedSeatId else null
+        hiddenSeatId = if (step == Step3D.VIEW) selectedSeatId else null,
+        selectedSeatIds = pickedSeatIds
     )
     LaunchedEffect(glView, viewState) {
         val view = glView ?: return@LaunchedEffect
@@ -487,15 +499,20 @@ private fun Venue3DContent(
                         if (step == Step3D.SEAT && catId != null) {
                             val seatId = layout.pickDataSeat(catId, origin, dir)
                             if (seatId != null) {
-                                val seat = concert.categories.find { it.id == catId }?.seats?.find { it.id == seatId }
-                                if (seat != null && !seat.isSold) selectedSeatId = seatId
+                                val cat = concert.categories.find { it.id == catId }
+                                val seat = cat?.seats?.find { it.id == seatId }
+                                if (cat != null && seat != null && !seat.isSold &&
+                                    cat.unitType == TicketUnitType.SELF_SELECTED_SEAT && concert.isOrderable &&
+                                    !pick.toggleSeat(cat, seat)
+                                ) {
+                                    Toast.makeText(context, "Maksimal ${VenuePick.MAX_SEATS} kursi per pesanan", Toast.LENGTH_SHORT).show()
+                                }
                                 return@detectTapGestures
                             }
                         }
                         val zoneId = layout.pickZone(origin, dir) ?: return@detectTapGestures
                         if (step == Step3D.SEAT && zoneId == selectedCatId) return@detectTapGestures
                         selectedCatId = zoneId
-                        selectedSeatId = null
                         goTo(Step3D.SEAT)
                     }
                 }
@@ -626,10 +643,10 @@ private fun Venue3DContent(
             step = step,
             selectedCat = selectedCat,
             selectedSeat = selectedSeat,
+            pick = pick,
             onViewFromHere = { goTo(Step3D.VIEW) },
             onAnother = { goTo(Step3D.SEAT) },
-            onChooseTicket = onChooseTicket,
-            onChooseSeat = onChooseSeat,
+            onOrder = onOrder,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(16.dp)
@@ -699,13 +716,13 @@ private fun StepCard(
     step: Step3D,
     selectedCat: TicketCategory?,
     selectedSeat: SeatItem?,
+    pick: VenuePick,
     onViewFromHere: () -> Unit,
     onAnother: () -> Unit,
-    onChooseTicket: (String) -> Unit,
-    onChooseSeat: (String, String) -> Unit,
+    onOrder: (TicketCategory) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val hasSeats = selectedCat?.seats?.isNotEmpty() == true
+    val hasSeats = selectedCat?.unitType == TicketUnitType.SELF_SELECTED_SEAT && selectedCat.seats.isNotEmpty()
     val stepIndex = when (step) {
         Step3D.ZONE -> 0
         Step3D.SEAT -> 1
@@ -768,72 +785,41 @@ private fun StepCard(
                 Step3D.SEAT -> {
                     if (selectedCat == null) return@Column
                     Text(
-                        if (hasSeats) "Langkah 2 dari 3 · Pilih kursi" else "Langkah 2 dari 3 · Tinjau zona",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = DeepTeal
+                        when {
+                            hasSeats -> "Langkah 2 dari 3 · Pilih kursi"
+                            selectedCat.unitType == TicketUnitType.TABLE_OR_SESSION -> "Langkah 2 dari 3 · Pilih meja/sesi"
+                            else -> "Langkah 2 dari 3 · Pilih jumlah tiket"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = VibrantOrange
                     )
-                    if (hasSeats && selectedSeat == null) {
-                        Text(
-                            "Ketuk kursi teal di blok contoh. Kursi gelap sudah terjual; kursi pucat di luar blok contoh simulasi.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MutedSlate
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            LegendDot(Palette.SeatAvailable.toColor(), "Tersedia")
-                            LegendDot(Palette.Selected.toColor(), "Terpilih")
-                            LegendDot(Palette.Sold.toColor(), "Terjual")
-                            LegendDot(Palette.Wheelchair.toColor(), "Kursi roda")
-                            LegendDot(Palette.OutsideBlock.toColor(), "Di luar blok")
-                        }
-                    } else {
-                        Spacer(Modifier.height(6.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    selectedSeat?.let { "${selectedCat.name} · Baris ${it.row}, Kursi ${it.number}" }
-                                        ?: selectedCat.name,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = CharcoalText
-                                )
-                                Text(
-                                    if (selectedCat.isSoldOut) "Habis" else
-                                        "${selectedCat.unitType.label} · ${selectedCat.remainingQuota} tersisa",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MutedSlate
-                                )
+                    Spacer(Modifier.height(4.dp))
+                    PickControls(
+                        concert = concert,
+                        category = selectedCat,
+                        pick = pick,
+                        colors = PickColors.Light,
+                        viewLabel = "POV",
+                        onView = onViewFromHere,
+                        onOrder = { onOrder(selectedCat) },
+                        legend = {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                LegendDot(Palette.SeatAvailable.toColor(), "Tersedia")
+                                LegendDot(Palette.Selected.toColor(), "Terpilih")
+                                LegendDot(Palette.Sold.toColor(), "Terjual")
+                                LegendDot(Palette.Wheelchair.toColor(), "Kursi roda")
+                                LegendDot(Palette.OutsideBlock.toColor(), "Di luar blok")
                             }
-                            Text(
-                                formatRupiah(selectedCat.price),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = VibrantOrange,
-                                fontWeight = FontWeight.ExtraBold
-                            )
                         }
-                        Spacer(Modifier.height(10.dp))
-                        Button(
-                            onClick = onViewFromHere,
-                            colors = ButtonDefaults.buttonColors(containerColor = DeepTeal),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth().height(48.dp)
-                        ) {
-                            Icon(Icons.Rounded.Visibility, contentDescription = null, tint = CreamBackground)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                if (selectedSeat != null) "Lihat dari kursi" else "Lihat dari zona",
-                                color = CreamBackground,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
+                    )
                 }
 
                 Step3D.VIEW -> {
                     if (selectedCat == null) return@Column
-                    val available = concert.isOrderable && !selectedCat.isSoldOut && selectedSeat?.isSold != true
+                    val count = pick.count(selectedCat)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedButton(
                             onClick = onAnother,
@@ -841,32 +827,24 @@ private fun StepCard(
                             border = BorderStroke(1.5.dp, DeepTeal),
                             modifier = Modifier.weight(1f).height(50.dp)
                         ) {
-                            Text(if (hasSeats) "Kursi lain" else "Zona lain", color = DeepTeal, fontWeight = FontWeight.Bold)
-                        }
-                        Button(
-                            onClick = {
-                                if (selectedSeat != null) onChooseSeat(selectedCat.id, selectedSeat.id)
-                                else onChooseTicket(selectedCat.id)
-                            },
-                            enabled = available,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = VibrantOrange,
-                                disabledContainerColor = SoftBeige
-                            ),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.weight(1.3f).height(50.dp)
-                        ) {
                             Text(
                                 when {
-                                    !available -> "Tidak tersedia"
-                                    selectedSeat != null -> "Pilih kursi · ${formatRupiah(selectedCat.price)}"
-                                    else -> "Pilih Tiket · ${formatRupiah(selectedCat.price)}"
+                                    hasSeats && count == 0 -> "Pilih kursi"
+                                    hasSeats -> "Ubah kursi"
+                                    else -> "Ubah jumlah"
                                 },
-                                color = if (available) Color.White else MutedSlate,
+                                color = DeepTeal,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1
                             )
                         }
+                        OrderButton(
+                            orderable = concert.isOrderable && !selectedCat.isSoldOut,
+                            count = count,
+                            colors = PickColors.Light,
+                            onOrder = { onOrder(selectedCat) },
+                            modifier = Modifier.weight(1.3f).height(50.dp)
+                        )
                     }
                 }
             }

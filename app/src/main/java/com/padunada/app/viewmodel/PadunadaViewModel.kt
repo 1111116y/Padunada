@@ -181,6 +181,9 @@ class PadunadaViewModel(
         repository.setOrderDraft(draft)
     }
 
+    fun assignSystemSeats(concertId: String, categoryId: String, quantity: Int): List<String> =
+        repository.assignSystemSeats(concertId, categoryId, quantity)
+
     fun confirmOrder(paymentMethod: PaymentMethod): TicketOrder? {
         val draft = repository.activeDraft.value ?: return null
         return repository.confirmSimulatedOrder(draft, paymentMethod)

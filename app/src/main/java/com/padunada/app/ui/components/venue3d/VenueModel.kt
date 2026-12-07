@@ -629,7 +629,6 @@ class VenueModel(
                     mb.ellipseBand(rx, rz, 0.4f + k * 0.9f, rx + 2.2f, rz + 2.2f, 0.4f + k * 0.9f, 0.15f, (PI - 0.15).toFloat(), 40, Palette.GrassDark.mix(Palette.Concrete, 0.4f), cz = -d * 0.2f)
                 }
             }
-            VenueFamily.STADIUM -> Unit
         }
     }
 
@@ -797,7 +796,7 @@ class VenueModel(
                 }
                 if (layout.stageConfig == StageConfig.CATWALK_B_STAGE) {
                     val b = layout.bStageCenter
-                    val r = min(layout.planW, layout.planD) * 0.06f
+                    val r = layout.bStageRadius
                     mb.cylinder(b.x, b.z, r, 0f, h, 16, Palette.Charcoal, top = Palette.StageTop)
                     mb.cylinder(b.x, b.z, r + 0.04f, h - 0.2f, h, 16, Palette.Orange, emissive = 1f, cap = false)
                 }
@@ -880,6 +879,8 @@ class VenueModel(
         val focusCategoryId: String?,
         val selectedSeatId: String?,
         val hiddenSeatId: String?,
+        /** Kursi lain yang ikut dipilih (pilih banyak kursi sekaligus). */
+        val selectedSeatIds: Set<String> = emptySet(),
         /** Untuk render foto: lantai zona tanpa warna status (status ditampilkan lapisan UI). */
         val neutral: Boolean = false
     )
@@ -928,7 +929,7 @@ class VenueModel(
                     val seat = slot.dataSeatId?.let { dataSeats[it] }
                     when {
                         seat == null -> Palette.OutsideBlock
-                        seat.id == state.selectedSeatId -> Palette.Selected
+                        seat.id == state.selectedSeatId || seat.id in state.selectedSeatIds -> Palette.Selected
                         seat.isSold -> Palette.Sold
                         seat.isWheelchairAccessible -> Palette.Wheelchair
                         seat.isRestrictedView -> Palette.Restricted

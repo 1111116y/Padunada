@@ -30,7 +30,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ViewInAr
-import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -67,7 +66,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -78,11 +77,12 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import android.widget.Toast
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.padunada.app.model.Concert
-import com.padunada.app.model.SeatItem
 import com.padunada.app.model.TicketCategory
+import com.padunada.app.model.TicketUnitType
 import com.padunada.app.ui.components.formatRupiah
 import com.padunada.app.ui.components.venue3d.CameraPose
 import com.padunada.app.ui.components.venue3d.Projector
@@ -136,13 +136,12 @@ fun VenuePhotoContent(
     concert: Concert,
     photos: VenuePhotos.PhotoSet,
     initialCategoryId: String?,
-    initialSeatId: String?,
     startInPov: Boolean,
+    pick: VenuePick,
     onBack: () -> Unit,
-    onChooseTicket: (String) -> Unit,
-    onChooseSeat: (String, String) -> Unit,
+    onOrder: (TicketCategory) -> Unit,
     onSwitchTo3D: () -> Unit,
-    onSelectionChange: (categoryId: String?, seatId: String?, inView: Boolean) -> Unit = { _, _, _ -> }
+    onSelectionChange: (categoryId: String?, inView: Boolean) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -160,12 +159,13 @@ fun VenuePhotoContent(
         )
     }
     var selectedCatId by remember { mutableStateOf(initialCat?.id) }
-    var selectedSeatId by remember { mutableStateOf(initialCat?.seats?.find { it.id == initialSeatId }?.id) }
     val selectedCat = concert.categories.find { it.id == selectedCatId }
-    val selectedSeat = selectedCat?.seats?.find { it.id == selectedSeatId }
-    // Pilihan dilaporkan ke atas agar pindah ke mode 3D (atau sebaliknya) melanjutkan zona/kursi yang sama.
-    LaunchedEffect(selectedCatId, selectedSeatId, step) {
-        onSelectionChange(if (step == PhotoStep.ZONE) null else selectedCatId, selectedSeatId, step == PhotoStep.VIEW)
+    // Kursi yang dipilih langsung di foto; kursi terakhir yang diketuk diberi keterangan.
+    val pickedSeatIds = selectedCat?.let { pick.seatIds(it) }.orEmpty()
+    val focusSeat = selectedCat?.let { pick.seats(it).lastOrNull() }
+    // Pilihan dilaporkan ke atas agar pindah ke mode 3D (atau sebaliknya) melanjutkan zona yang sama.
+    LaunchedEffect(selectedCatId, step) {
+        onSelectionChange(if (step == PhotoStep.ZONE) null else selectedCatId, step == PhotoStep.VIEW)
     }
 
     // ---- Foto ----
@@ -186,8 +186,6 @@ fun VenuePhotoContent(
     val settle = remember { Animatable(1f) }                                           // Ken Burns foto zona
     val titleAlpha = remember { Animatable(0f) }
     val viewAlpha = remember { Animatable(if (step == PhotoStep.VIEW) 1f else 0f) }
-    var userZoom by remember { mutableFloatStateOf(1f) }
-    var userPan by remember { mutableStateOf(Offset.Zero) }
     var viewSize by remember { mutableStateOf(IntSize.Zero) }
     var diveAnchor by remember { mutableStateOf<Offset?>(null) }
     // Animasi masuk zona yang sedang berjalan; dibatalkan saat kembali agar foto/judul tidak muncul belakangan.
@@ -208,49 +206,32 @@ fun VenuePhotoContent(
 
     fun center() = Offset(viewSize.width / 2f, viewSize.height / 2f)
 
-    /** Zoom pengguna (cubit) di sekitar tengah layar + geser, dijepit agar foto tetap menutupi layar. */
-    fun userXf(): Xf {
-        val c = center()
-        return Xf(userZoom, c.x * (1 - userZoom) + userPan.x, c.y * (1 - userZoom) + userPan.y)
-    }
-
+    // Foto tidak bisa digeser/dicubit: selalu menutupi layar penuh, dan semua pilihan lewat ketukan.
     fun overviewXf(): Xf {
         val base = baseXf()
         val t = dive.value
-        val anchor = diveAnchor ?: return base.then(userXf())
+        val anchor = diveAnchor ?: return base
         // Menyelam ke pin: titik pin bergerak ke tengah sambil membesar.
         val z = 1f + 1.6f * t
         val c = center()
         val target = anchor + (c - anchor) * t
-        return base.then(Xf(z, target.x - anchor.x * z, target.y - anchor.y * z)).then(userXf())
+        return base.then(Xf(z, target.x - anchor.x * z, target.y - anchor.y * z))
     }
 
     fun zoneXf(): Xf {
         val base = baseXf()
         val c = center()
         val z = settle.value
-        return base.then(Xf(z, c.x * (1 - z), c.y * (1 - z))).then(userXf())
-    }
-
-    fun clampPan() {
-        val vw = viewSize.width.toFloat()
-        val vh = viewSize.height.toFloat()
-        val base = baseXf()
-        val maxX = max(0f, (pw * base.k * userZoom - vw) / 2f)
-        val maxY = max(0f, (ph * base.k * userZoom - vh) / 2f)
-        userPan = Offset(userPan.x.coerceIn(-maxX, maxX), userPan.y.coerceIn(-maxY, maxY))
+        return base.then(Xf(z, c.x * (1 - z), c.y * (1 - z)))
     }
 
     fun project(pose: CameraPose, world: Vec3): Offset? = Projector(pose, pw, ph).project(world)
 
     fun enterZone(catId: String) {
         val pin = layout.sections[catId]?.labelAnchor?.let { project(overviewPose, it) }
-        // Titik selam dihitung di layar saat ini, lalu zoom pengguna dilebur ke dalam animasi selam.
+        // Titik selam dihitung di layar saat ini.
         diveAnchor = pin?.let { baseXf().apply(it) }
-        userZoom = 1f
-        userPan = Offset.Zero
         selectedCatId = catId
-        selectedSeatId = null
         step = PhotoStep.SEAT
         zoneTransition?.cancel()
         zoneTransition = scope.launch {
@@ -278,13 +259,11 @@ fun VenuePhotoContent(
         zoneTransition?.cancel()
         zoneTransition = null
         step = PhotoStep.ZONE
-        selectedSeatId = null
         scope.launch {
             launch { titleAlpha.snapTo(0f) }
             launch { zoneAlpha.animateTo(0f, tween(450)) }
             launch { dive.animateTo(0f, tween(900, easing = FastOutSlowInEasing)) }
         }
-        userZoom = 1f; userPan = Offset.Zero
     }
 
     fun enterView() {
@@ -329,14 +308,6 @@ fun VenuePhotoContent(
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(step) {
-                    if (step == PhotoStep.VIEW) return@pointerInput
-                    detectTransformGestures { _, pan, zoom, _ ->
-                        userZoom = (userZoom * zoom).coerceIn(1f, 3f)
-                        userPan += pan
-                        clampPan()
-                    }
-                }
                 .pointerInput(step, selectedCatId, concert) {
                     if (step == PhotoStep.VIEW) return@pointerInput
                     detectTapGestures { tap ->
@@ -351,6 +322,7 @@ fun VenuePhotoContent(
                             return@detectTapGestures
                         }
                         val cat = selectedCat ?: return@detectTapGestures
+                        if (cat.unitType != TicketUnitType.SELF_SELECTED_SEAT || !concert.isOrderable) return@detectTapGestures
                         val pose = zonePose(cat.id) ?: return@detectTapGestures
                         val xf = zoneXf()
                         val seat = cat.seats.filter { !it.isSold }.mapNotNull { s ->
@@ -358,7 +330,9 @@ fun VenuePhotoContent(
                             val p = project(pose, w + Vec3(0f, 0.55f, 0f)) ?: return@mapNotNull null
                             s to (xf.apply(p) - tap).getDistance()
                         }.filter { it.second < slop }.minByOrNull { it.second }
-                        if (seat != null) selectedSeatId = seat.first.id
+                        if (seat != null && !pick.toggleSeat(cat, seat.first)) {
+                            Toast.makeText(context, "Maksimal ${VenuePick.MAX_SEATS} kursi per pesanan", Toast.LENGTH_SHORT).show()
+                        }
                     }
                 }
         ) {
@@ -379,7 +353,7 @@ fun VenuePhotoContent(
                 drawPhoto(zp, xf, pw, ph, zoneAlpha.value)
                 val pose = zonePose(cat.id)
                 if (pose != null && zoneAlpha.value > 0.9f && step != PhotoStep.VIEW) {
-                    drawZoneDetail(cat, layout, pose, pw, ph, xf, selectedSeatId, textMeasurer)
+                    drawZoneDetail(cat, layout, pose, pw, ph, xf, pickedSeatIds, focusSeat?.id, textMeasurer)
                 }
             }
         }
@@ -471,7 +445,7 @@ fun VenuePhotoContent(
                 Text(
                     text = when {
                         step == PhotoStep.VIEW && selectedCat != null ->
-                            selectedSeat?.let { "${selectedCat.name} • Baris ${it.row}, Kursi ${it.number}" } ?: selectedCat.name
+                            focusSeat?.let { "${selectedCat.name} • Baris ${it.row}, Kursi ${it.number}" } ?: selectedCat.name
                         else -> "${concert.title} • ${concert.dateLabel}"
                     },
                     style = MaterialTheme.typography.labelLarge,
@@ -502,8 +476,8 @@ fun VenuePhotoContent(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 GlassPill("Geser untuk melihat 360°")
-                GlassPill(if (selectedSeat != null) "Foto dari titik acuan zona" else "Foto 360° dari zona")
-                if (selectedSeat?.isRestrictedView == true || selectedCat?.isRestrictedView == true) {
+                GlassPill(if (focusSeat != null) "Foto dari titik acuan zona" else "Foto 360° dari zona")
+                if (focusSeat?.isRestrictedView == true || selectedCat?.isRestrictedView == true) {
                     GlassPill("Pandangan terbatas", fg = RestrictedViewAmber)
                 }
             }
@@ -514,19 +488,17 @@ fun VenuePhotoContent(
             when (step) {
                 PhotoStep.ZONE -> ZonePickerPanel(concert, selectedCatId) { enterZone(it) }
                 PhotoStep.SEAT -> if (selectedCat != null) {
-                    ZoneInfoPanel(selectedCat, selectedSeat, onView = { enterView() })
+                    ZoneInfoPanel(concert, selectedCat, pick, onView = { enterView() }, onOrder = { onOrder(selectedCat) })
                 }
                 PhotoStep.VIEW -> if (selectedCat != null) {
+                    val pickSeats = selectedCat.unitType == TicketUnitType.SELF_SELECTED_SEAT
                     BoardingPassCard(
                         concert = concert,
                         category = selectedCat,
-                        seat = selectedSeat,
-                        // "Kursi lain" kembali ke foto zona; "Zona lain" kembali ke daftar zona.
-                        onAnother = { leaveView(toZones = selectedSeat == null) },
-                        onChoose = {
-                            if (selectedSeat != null) onChooseSeat(selectedCat.id, selectedSeat.id)
-                            else onChooseTicket(selectedCat.id)
-                        }
+                        pick = pick,
+                        // Kembali ke foto zona untuk mengubah kursi/jumlah; "Zona lain" ke daftar zona.
+                        onAnother = { leaveView(toZones = !pickSeats) },
+                        onOrder = { onOrder(selectedCat) }
                     )
                 }
             }
@@ -675,7 +647,8 @@ private fun DrawScope.drawZoneDetail(
     pw: Float,
     ph: Float,
     xf: Xf,
-    selectedSeatId: String?,
+    pickedSeatIds: Set<String>,
+    focusSeatId: String?,
     tm: TextMeasurer
 ) {
     val projector = Projector(pose, pw, ph)
@@ -706,21 +679,20 @@ private fun DrawScope.drawZoneDetail(
         val w = layout.seatPosition(s.id) ?: return@forEach
         val p = scr(w + Vec3(0f, 0.55f, 0f)) ?: return@forEach
         if (p.x < -r || p.x > size.width + r || p.y < -r || p.y > size.height + r) return@forEach
+        val picked = s.id in pickedSeatIds
         val c = when {
-            s.id == selectedSeatId -> VibrantOrange
+            picked -> VibrantOrange
             s.isSold -> SeatSoldColor
             s.isWheelchairAccessible -> WheelchairBlue
             else -> SeatFree
         }
         drawCircle(Color.Black.copy(alpha = 0.35f), radius = r + 1.5.dp.toPx(), center = p)
-        drawCircle(c, radius = if (s.id == selectedSeatId) r * 1.6f else r, center = p)
-        if (s.id == selectedSeatId) {
-            drawCircle(Color.White, radius = r * 1.6f, center = p, style = Stroke(2.dp.toPx()))
-            selectedAt = p
-        }
+        drawCircle(c, radius = if (picked) r * 1.6f else r, center = p)
+        if (picked) drawCircle(Color.White, radius = r * 1.6f, center = p, style = Stroke(2.dp.toPx()))
+        if (s.id == focusSeatId) selectedAt = p
     }
     val sel = selectedAt ?: return
-    val seat = cat.seats.find { it.id == selectedSeatId } ?: return
+    val seat = cat.seats.find { it.id == focusSeatId } ?: return
     val title = tm.measure("Baris ${seat.row} · Kursi ${seat.number}", PinNameStyle.copy(fontSize = 13.sp), maxLines = 1)
     val price = tm.measure(formatRupiah(cat.price), PinPriceStyle.copy(fontSize = 11.sp), maxLines = 1)
     val pad = 10.dp.toPx()
@@ -808,7 +780,7 @@ private fun ZonePickerPanel(concert: Concert, selectedCatId: String?, onPick: (S
         Column {
             Text("Langkah 1 dari 3 · Pilih zona", style = MaterialTheme.typography.titleMedium, color = CreamBackground)
             Text(
-                "Ketuk pin bernomor di foto atau pilih di bawah. Cubit untuk zoom.",
+                "Ketuk pin bernomor di foto atau pilih di bawah.",
                 style = MaterialTheme.typography.bodySmall,
                 color = CreamBackground.copy(alpha = 0.75f)
             )
@@ -851,51 +823,43 @@ private fun ZonePickerPanel(concert: Concert, selectedCatId: String?, onPick: (S
 }
 
 @Composable
-private fun ZoneInfoPanel(category: TicketCategory, seat: SeatItem?, onView: () -> Unit) {
-    val hasSeats = category.seats.isNotEmpty()
+private fun ZoneInfoPanel(
+    concert: Concert,
+    category: TicketCategory,
+    pick: VenuePick,
+    onView: () -> Unit,
+    onOrder: () -> Unit
+) {
+    val pickSeats = category.unitType == TicketUnitType.SELF_SELECTED_SEAT && category.seats.isNotEmpty()
     GlassPanel {
         Column {
             Text(
-                if (hasSeats) "Langkah 2 dari 3 · Pilih kursi" else "Langkah 2 dari 3 · Tinjau zona",
+                when {
+                    pickSeats -> "Langkah 2 dari 3 · Pilih kursi"
+                    category.unitType == TicketUnitType.TABLE_OR_SESSION -> "Langkah 2 dari 3 · Pilih meja/sesi"
+                    else -> "Langkah 2 dari 3 · Pilih jumlah tiket"
+                },
                 style = MaterialTheme.typography.labelLarge,
                 color = VibrantOrange
             )
             Spacer(Modifier.height(4.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        seat?.let { "${category.name} · Baris ${it.row}, Kursi ${it.number}" } ?: category.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = CreamBackground
-                    )
-                    Text(
-                        if (category.isSoldOut) "Habis" else "${category.unitType.label} · ${category.remainingQuota} tersisa",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = CreamBackground.copy(alpha = 0.75f)
-                    )
+            PickControls(
+                concert = concert,
+                category = category,
+                pick = pick,
+                colors = PickColors.Dark,
+                viewLabel = "360°",
+                onView = onView,
+                onOrder = onOrder,
+                legend = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Legend(SeatFree, "Tersedia")
+                        Legend(VibrantOrange, "Terpilih")
+                        Legend(SeatSoldColor, "Terjual")
+                        Legend(WheelchairBlue, "Kursi roda")
+                    }
                 }
-                Text(formatRupiah(category.price), color = VibrantOrange, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleMedium)
-            }
-            if (hasSeats && seat == null) {
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Legend(SeatFree, "Tersedia")
-                    Legend(VibrantOrange, "Terpilih")
-                    Legend(SeatSoldColor, "Terjual")
-                    Legend(WheelchairBlue, "Kursi roda")
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            Button(
-                onClick = onView,
-                colors = ButtonDefaults.buttonColors(containerColor = VibrantOrange),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth().height(48.dp)
-            ) {
-                Icon(Icons.Rounded.Visibility, contentDescription = null, tint = Color.White)
-                Spacer(Modifier.width(8.dp))
-                Text(if (seat != null) "Lihat 360° dari kursi" else "Lihat 360° dari zona", color = Color.White, fontWeight = FontWeight.Bold)
-            }
+            )
         }
     }
 }
@@ -914,11 +878,14 @@ private fun Legend(color: Color, label: String) {
 private fun BoardingPassCard(
     concert: Concert,
     category: TicketCategory,
-    seat: SeatItem?,
+    pick: VenuePick,
     onAnother: () -> Unit,
-    onChoose: () -> Unit
+    onOrder: () -> Unit
 ) {
-    val available = concert.isOrderable && !category.isSoldOut && seat?.isSold != true
+    val pickSeats = category.unitType == TicketUnitType.SELF_SELECTED_SEAT
+    val seats = pick.seats(category)
+    val count = pick.count(category)
+    val orderable = concert.isOrderable && !category.isSoldOut
     Surface(shape = RoundedCornerShape(24.dp), color = CreamBackground, shadowElevation = 10.dp, modifier = Modifier.fillMaxWidth()) {
         Column {
             Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 12.dp)) {
@@ -940,8 +907,12 @@ private fun BoardingPassCard(
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     PassField("ZONA", category.name, Modifier.weight(1.4f))
-                    PassField(if (seat != null) "BARIS" else "TIPE", seat?.row ?: category.unitType.label, Modifier.weight(1f))
-                    PassField(if (seat != null) "KURSI" else "WAKTU", seat?.number?.toString() ?: concert.timeAndTimezone, Modifier.weight(1f))
+                    if (pickSeats) {
+                        PassField("KURSI", if (seats.isEmpty()) "Belum dipilih" else seats.joinToString(", ") { it.id }, Modifier.weight(1.4f))
+                    } else {
+                        PassField("TIPE", category.unitType.label, Modifier.weight(1.4f))
+                    }
+                    PassField("JUMLAH", if (count > 0) "$count tiket" else "-", Modifier.weight(0.9f))
                 }
             }
             // Sobekan: garis putus-putus dengan dua lubang setengah lingkaran.
@@ -966,21 +937,25 @@ private fun BoardingPassCard(
                     shape = RoundedCornerShape(14.dp),
                     border = BorderStroke(1.5.dp, DeepTeal),
                     modifier = Modifier.weight(1f).height(50.dp)
-                ) { Text(if (seat != null) "Kursi lain" else "Zona lain", color = DeepTeal, fontWeight = FontWeight.Bold) }
-                Button(
-                    onClick = onChoose,
-                    enabled = available,
-                    colors = ButtonDefaults.buttonColors(containerColor = VibrantOrange, disabledContainerColor = SoftBeige),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1.4f).height(50.dp)
                 ) {
                     Text(
-                        if (available) "Pilih · ${formatRupiah(category.price)}" else "Tidak tersedia",
-                        color = if (available) Color.White else MutedSlate,
+                        when {
+                            pickSeats && seats.isEmpty() -> "Pilih kursi"
+                            pickSeats -> "Ubah kursi"
+                            else -> "Zona lain"
+                        },
+                        color = DeepTeal,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1
                     )
                 }
+                OrderButton(
+                    orderable = orderable,
+                    count = count,
+                    colors = PickColors.Light,
+                    onOrder = onOrder,
+                    modifier = Modifier.weight(1.4f).height(50.dp)
+                )
             }
         }
     }

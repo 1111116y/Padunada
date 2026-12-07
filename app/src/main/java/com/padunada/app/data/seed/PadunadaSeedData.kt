@@ -25,7 +25,7 @@ object PadunadaSeedData {
      * Naikkan setiap kali katalog contoh (konser, band) diubah, agar perangkat yang sudah punya data
      * tersimpan ikut menerima koreksi untuk konser yang belum diubah di perangkat itu.
      */
-    const val SEED_VERSION = 1
+    const val SEED_VERSION = 2
 
     // ---- Akun demo (kredensial uji, hanya untuk simulasi) ----
     const val DEMO_AUDIENCE_ID = "acc-demo-raka"
@@ -377,7 +377,7 @@ object PadunadaSeedData {
                     unitType = TicketUnitType.SELF_SELECTED_SEAT,
                     description = "Tribun bertingkat dengan kursi bernomor dan simulasi POV Lihat dari Kursi.",
                     subZones = listOf("Blok A", "Blok B", "Blok C"),
-                    remainingQuota = 36,
+                    remainingQuota = 39,
                     isWheelchairAccessible = true,
                     zoneNormX = 0.14f,
                     zoneNormY = 0.56f,
@@ -606,7 +606,7 @@ object PadunadaSeedData {
                     price = 650_000L,
                     unitType = TicketUnitType.SELF_SELECTED_SEAT,
                     description = "Kursi tribun permanen menghadap langsung panggung.",
-                    remainingQuota = 40,
+                    remainingQuota = 22,
                     isWheelchairAccessible = true,
                     zoneNormX = 0.16f,
                     zoneNormY = 0.62f,
@@ -870,7 +870,7 @@ object PadunadaSeedData {
                     price = 2_850_000L,
                     unitType = TicketUnitType.SELF_SELECTED_SEAT,
                     description = "Tribun menghadap selatan ke panggung tengah 360°.",
-                    remainingQuota = 36,
+                    remainingQuota = 22,
                     isWheelchairAccessible = true,
                     zoneNormX = 0.20f,
                     zoneNormY = 0.76f,
@@ -1202,7 +1202,7 @@ object PadunadaSeedData {
                     price = 3_500_000L,
                     unitType = TicketUnitType.SELF_SELECTED_SEAT,
                     description = "Kursi pilihan sendiri di tribun bawah.",
-                    remainingQuota = 28,
+                    remainingQuota = 18,
                     zoneNormX = 0.14f,
                     zoneNormY = 0.58f,
                     zoneNormW = 0.72f,
