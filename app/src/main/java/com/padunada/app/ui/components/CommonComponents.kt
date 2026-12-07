@@ -18,8 +18,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.AdminPanelSettings
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -52,7 +50,6 @@ import com.padunada.app.ui.theme.CreamBackground
 import com.padunada.app.ui.theme.DeepTeal
 import com.padunada.app.ui.theme.DeepTealDark
 import com.padunada.app.ui.theme.LightTeal
-import com.padunada.app.ui.theme.MintTint
 import com.padunada.app.ui.theme.MutedSlate
 import com.padunada.app.ui.theme.OrangeSoftTint
 import com.padunada.app.ui.theme.RestrictedViewAmber
@@ -93,7 +90,6 @@ fun PadunadaTopBar(
     onOpenAccount: () -> Unit = {},
     showLogo: Boolean = false,
     /** false di halaman Akun sendiri (tombol akun di sana tidak ada gunanya). */
-    showAccountButton: Boolean = true,
     /** Tombol tambahan di kanan atas, mis. lonceng notifikasi di Jelajah. */
     actions: @Composable () -> Unit = {}
 ) {
@@ -171,27 +167,6 @@ fun PadunadaTopBar(
                     }
                 }
                 actions()
-                if (showAccountButton) Surface(
-                    shape = CircleShape,
-                    color = DeepTeal,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onOpenAccount)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (currentRole == UserRole.ADMIN) {
-                                Icons.Rounded.AdminPanelSettings
-                            } else {
-                                Icons.Rounded.Person
-                            },
-                            contentDescription = "Akun",
-                            tint = CreamBackground,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
             }
         }
     }
@@ -269,7 +244,7 @@ fun TicketAvailabilityBadge(
         TicketAvailabilityStatus.SOLD_OUT -> SoldOutDark to SoldOutLightBg
         TicketAvailabilityStatus.DETAILS_COMING_SOON -> StatusDraftFg to StatusDraftBg
         TicketAvailabilityStatus.ARCHIVE_SIMULATION -> DeepTeal to LightTeal.copy(alpha = 0.3f)
-        TicketAvailabilityStatus.CHECK_OFFICIAL -> DeepTeal to MintTint
+        TicketAvailabilityStatus.CHECK_OFFICIAL -> StatusPublishedFg to StatusPublishedBg
     }
     SemanticTagBadge(text = status.label, fgColor = fg, bgColor = bg, modifier = modifier)
 }

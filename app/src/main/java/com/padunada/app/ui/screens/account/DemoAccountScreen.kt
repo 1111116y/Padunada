@@ -125,7 +125,7 @@ fun DemoAccountScreen(
             .fillMaxSize()
             .background(CreamBackground)
     ) {
-        PadunadaTopBar(title = "Akun", currentRole = currentRole, showAccountButton = false)
+        PadunadaTopBar(title = "Akun", currentRole = currentRole)
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),

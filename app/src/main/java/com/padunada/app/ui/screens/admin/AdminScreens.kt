@@ -779,7 +779,7 @@ fun AdminValidateScheduleScreen(
                     ) {
                         TicketAvailabilityStatus.entries.forEach { av ->
                             StatusFilterChip(
-                                label = av.label,
+                                label = av.adminLabel,
                                 selected = availabilityStatus == av,
                                 onClick = { availabilityStatus = av }
                             )

@@ -105,7 +105,7 @@ class PadunadaRepository(
             _concerts.value = (if (seedChanged) mergeConcertsWithSeed(snapshot.concerts) else snapshot.concerts)
                 .map(::withSeatQuotaInSync)
             _bands.value = if (seedChanged) mergeBandsWithSeed(snapshot.bands) else snapshot.bands
-            _orders.value = snapshot.orders
+            _orders.value = if (seedChanged) withRefreshedOrderTimes(snapshot.orders) else snapshot.orders
             _reports.value = snapshot.reports
             _notifications.value = snapshot.notifications
             orderCounter = snapshot.orderCounter
@@ -141,8 +141,31 @@ class PadunadaRepository(
         val seed = PadunadaSeedData.concerts
         val seedIds = seed.map { it.id }.toSet()
         val adminCreated = saved.filter { it.id !in seedIds }
-        return adminCreated + seed.map { s -> if (s.id in modifiedConcertIds) savedById[s.id] ?: s else s }
+        return adminCreated + seed.map { s ->
+            if (s.id in modifiedConcertIds) savedById[s.id]?.let { withSeedTimeIfPlaceholder(it, s) } ?: s else s
+        }
     }
+
+    /**
+     * Label tanggal pesanan menyalin jam konser saat dibeli; ganti teks jam lama "Jam lihat sumber resmi"
+     * dengan jam konser terkini (dipanggil setelah [_concerts] digabung dengan data contoh).
+     */
+    private fun withRefreshedOrderTimes(orders: List<TicketOrder>): List<TicketOrder> {
+        val byId = _concerts.value.associateBy { it.id }
+        return orders.map { o ->
+            val concert = byId[o.concertId]
+            if (concert == null || !o.dateLabel.contains(LEGACY_TIME_PLACEHOLDER)) o
+            else o.copy(dateLabel = "${concert.dateLabel} • ${concert.timeAndTimezone}")
+        }
+    }
+
+    /**
+     * Konser yang diubah tetap memakai salinan tersimpan, tetapi teks jam lama "Jam lihat sumber resmi"
+     * bukan data asli: ganti dengan jam dari data contoh terbaru.
+     */
+    private fun withSeedTimeIfPlaceholder(saved: Concert, seed: Concert): Concert =
+        if (saved.timeAndTimezone.startsWith(LEGACY_TIME_PLACEHOLDER)) saved.copy(timeAndTimezone = seed.timeAndTimezone)
+        else saved
 
     /**
      * Kursi pilih sendiri: sisa kuota = jumlah kursi bernomor yang belum terjual, supaya setiap kursi yang
@@ -1137,6 +1160,8 @@ class PadunadaRepository(
     }
 
     companion object {
+        /** Teks jam pengganti dari data contoh versi lama (sebelum jam pertunjukan diisi). */
+        private const val LEGACY_TIME_PLACEHOLDER = "Jam lihat sumber resmi"
         /** Nomor kursi ditentukan sistem di label pesanan, mis. "S-07" atau label lama "Baris S-21". */
         private val SYSTEM_SEAT = Regex("""\bS-(\d+)""")
         /** Notifikasi yang disimpan paling banyak (terlama dibuang). */

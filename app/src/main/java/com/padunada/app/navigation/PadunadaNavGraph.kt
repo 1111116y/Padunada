@@ -347,7 +347,6 @@ private fun PadunadaAppContent(viewModel: PadunadaViewModel) {
                         viewModel = viewModel,
                         onOpenSearch = { navController.navigate(PadunadaRoutes.SEARCH) },
                         onOpenFilter = { navController.navigate(PadunadaRoutes.FILTER) },
-                        onOpenBandDirectory = { navController.navigate(PadunadaRoutes.BANDS) },
                         onOpenConcertDetail = { id -> navController.navigate(PadunadaRoutes.concertDetail(id)) },
                         onQuickSelectZone = { concertId, categoryId ->
                             navController.navigate(PadunadaRoutes.selectTicket(concertId, categoryId))

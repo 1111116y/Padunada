@@ -123,8 +123,15 @@ enum class TicketAvailabilityStatus(val label: String) {
     SOLD_OUT("Habis"),
     DETAILS_COMING_SOON("Detail Menyusul"),
     ARCHIVE_SIMULATION("Arsip • Simulasi"),
-    /** Jadwal resmi tercatat, ketersediaan tiket tidak dicantumkan sumber: arahkan ke kanal resmi. */
-    CHECK_OFFICIAL("Cek Kanal Resmi")
+    /**
+     * Jadwal resmi tercatat, ketersediaan tiket tidak dicantumkan sumber. Penonton melihatnya
+     * sebagai "Tersedia"; admin tetap bisa membedakannya lewat [adminLabel].
+     */
+    CHECK_OFFICIAL("Tersedia");
+
+    /** Label di panel admin, agar dua status yang tampil "Tersedia" tetap bisa dibedakan. */
+    val adminLabel: String
+        get() = if (this == CHECK_OFFICIAL) "Tersedia (kanal resmi)" else label
 }
 
 enum class ReportStatus(val label: String) {
@@ -231,6 +238,17 @@ data class Concert(
 ) {
     val minPrice: Long
         get() = categories.minOfOrNull { it.price } ?: 0L
+
+    /** Nama penampil yang benar-benar diumumkan; null bila penampil belum diumumkan. */
+    val announcedArtists: String?
+        get() = artistNamesDisplay.trim().takeIf {
+            it.isNotEmpty() && ARTISTS_NOT_ANNOUNCED_PREFIXES.none { p -> it.startsWith(p, ignoreCase = true) }
+        }
+
+    companion object {
+        /** Awalan teks pengganti untuk penampil yang belum diumumkan ("Penampil/Lineup sesuai pengumuman …"). */
+        val ARTISTS_NOT_ANNOUNCED_PREFIXES = listOf("Penampil sesuai", "Lineup sesuai")
+    }
 
     val isOrderable: Boolean
         get() = editorialStatus == EditorialStatus.PUBLISHED &&

@@ -180,7 +180,9 @@ fun OrderSummaryScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(concert.title, style = MaterialTheme.typography.titleLarge, color = DeepTeal)
-                        Text(concert.artistNamesDisplay, style = MaterialTheme.typography.bodyMedium, color = MutedSlate)
+                        concert.announcedArtists?.let {
+                            Text(it, style = MaterialTheme.typography.bodyMedium, color = MutedSlate)
+                        }
                         Spacer(modifier = Modifier.height(10.dp))
                         Text("${concert.dateLabel} • ${concert.timeAndTimezone}", style = MaterialTheme.typography.labelMedium, color = CharcoalText)
                         Text("${concert.venueName}, ${concert.city}", style = MaterialTheme.typography.bodySmall, color = MutedSlate)
@@ -673,9 +675,7 @@ fun MyTicketsScreen(
             title = "Tiket Saya",
             showBack = false,
             currentRole = currentRole,
-            onOpenAccount = onOpenAccount,
-            // Akun sudah ada di navbar bawah.
-            showAccountButton = false
+            onOpenAccount = onOpenAccount
         )
 
         LazyColumn(

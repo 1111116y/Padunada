@@ -24,12 +24,10 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,7 +39,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -74,7 +71,6 @@ fun ExploreScreen(
     viewModel: PadunadaViewModel,
     onOpenSearch: () -> Unit,
     onOpenFilter: () -> Unit,
-    onOpenBandDirectory: () -> Unit,
     onOpenConcertDetail: (String) -> Unit,
     onQuickSelectZone: (String, String) -> Unit,
     onOpenAccount: () -> Unit,
@@ -110,8 +106,6 @@ fun ExploreScreen(
             showLogo = true,
             currentRole = currentRole,
             onOpenAccount = onOpenAccount,
-            // Akun sudah ada di navbar bawah; ikon profil di Jelajah tidak perlu.
-            showAccountButton = false,
             actions = {
                 if (account != null) NotificationBell(
                     notifications = myNotifications,
@@ -253,42 +247,6 @@ fun ExploreScreen(
                 }
             }
 
-            // Catalog Section Header + Direktori Band shortcut
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "Katalog Tervalidasi",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = DeepTeal
-                        )
-                        Text(
-                            text = "${visibleConcerts.size} jadwal ditampilkan",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MutedSlate
-                        )
-                    }
-
-                    OutlinedButton(
-                        onClick = onOpenBandDirectory,
-                        shape = RoundedCornerShape(50),
-                        border = BorderStroke(1.dp, DeepTeal.copy(alpha = 0.4f))
-                    ) {
-                        Text(
-                            text = "Direktori Band",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = DeepTeal
-                        )
-                    }
-                }
-            }
-
             if (catalogConcerts.isEmpty() && featuredConcert == null && archiveConcert == null) {
                 item {
                     Surface(
@@ -425,36 +383,10 @@ private fun FeaturedConcertCard(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "${concert.artistNamesDisplay} • ${concert.city}",
+                    text = listOfNotNull(concert.announcedArtists, concert.city).joinToString(" • "),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MutedSlate
                 )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = SoftBeige,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ViewInAr,
-                            contentDescription = null,
-                            tint = DeepTeal,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "Denah Ruang 360° Aktif  |  Kapasitas Terbatas",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = DeepTeal
-                        )
-                    }
-                }
 
                 Spacer(modifier = Modifier.height(14.dp))
 
@@ -700,21 +632,6 @@ fun ConcertCatalogCard(
                     style = MaterialTheme.typography.labelLarge,
                     color = DeepTeal,
                     maxLines = 1
-                )
-                // Harga selalu utuh; info panggung mengisi sisa ruang dan diberi jarak.
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = if (concert.hasFloorPlan) {
-                        "${concert.stageConfig.label} • ${concert.officialChannel}"
-                    } else {
-                        "Denah belum tersedia • ${concert.officialChannel}"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MutedSlate,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.weight(1f)
                 )
             }
         }

@@ -52,10 +52,8 @@ import com.padunada.app.model.OrderDraft
 import com.padunada.app.model.SeatItem
 import com.padunada.app.model.TicketUnitType
 import com.padunada.app.ui.components.PadunadaTopBar
-import com.padunada.app.ui.components.RestrictedViewBadge
 import com.padunada.app.ui.components.SemanticTagBadge
 import com.padunada.app.ui.components.SpatialFloorPlanCanvas
-import com.padunada.app.ui.components.WheelchairAccessBadge
 import com.padunada.app.ui.components.formatRupiah
 import com.padunada.app.ui.theme.CardSurface
 import com.padunada.app.ui.theme.CharcoalText
@@ -278,18 +276,6 @@ fun SelectTicketScreen(
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = cat.unitType.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = DeepTeal
-                        )
-                        Text(
-                            text = cat.unitType.helperText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MutedSlate
-                        )
-
                         Spacer(modifier = Modifier.height(8.dp))
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -299,15 +285,6 @@ fun SelectTicketScreen(
                                 SemanticTagBadge("Terjual Habis ✕", Color.White, SoldOutDark)
                             } else {
                                 SemanticTagBadge("Tersedia (${cat.remainingQuota})", DeepTeal, MintTint)
-                            }
-                            if (cat.isRestrictedView) RestrictedViewBadge()
-                            if (cat.isWheelchairAccessible) WheelchairAccessBadge()
-                            if (cat.subZones.isNotEmpty()) {
-                                SemanticTagBadge(
-                                    text = "Subzona: ${cat.subZones.joinToString(", ")}",
-                                    fgColor = CharcoalText,
-                                    bgColor = SoftBeige
-                                )
                             }
                         }
 

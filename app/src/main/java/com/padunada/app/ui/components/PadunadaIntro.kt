@@ -7,10 +7,6 @@ import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -18,18 +14,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -48,22 +39,12 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.WindowCompat
-import androidx.compose.ui.text.TextStyle
 import com.padunada.app.R
 import com.padunada.app.ui.theme.CreamBackground
 import com.padunada.app.ui.theme.DeepTeal
-import com.padunada.app.ui.theme.LightTeal
-import com.padunada.app.ui.theme.PlusJakartaSansFontFamily
-import com.padunada.app.ui.theme.VibrantOrange
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -77,8 +58,6 @@ private const val TRACE_START = 380f
 private const val TRACE_END = 1450f
 private const val FILL_START = 1250f
 private const val FILL_END = 1700f
-private const val TAGLINE_START = 1450f
-private const val TAGLINE_END = 1850f
 
 /** true bila pengguna mematikan animasi di Opsi Pengembang / Aksesibilitas. */
 fun animationsDisabled(context: android.content.Context): Boolean =
@@ -86,8 +65,8 @@ fun animationsDisabled(context: android.content.Context): Boolean =
 
 /**
  * Animasi saat aplikasi dibuka. Mulai persis seperti layar pembuka sistem (latar teal + logo di tengah),
- * lalu logo naik dan mengecil, wordmark `padunada` digambar garis demi garis lalu diisi, dan muncul
- * tulisan "Menyiapkan konser terbaik untuk kamu…" sampai data siap.
+ * lalu logo naik dan mengecil, wordmark `padunada` digambar garis demi garis lalu diisi, lalu menunggu
+ * sampai data siap.
  *
  * [onFinished] dipanggil sekali setelah animasi selesai (atau dilewati) **dan** [ready] bernilai true.
  */
@@ -170,21 +149,6 @@ fun PadunadaIntro(
             fill = phase(t, FILL_START, FILL_END),
             modifier = Modifier.offset(y = 22.dp)
         )
-
-        // Teks di bawah wordmark: tepi atasnya tetap 70dp di bawah tengah layar, jadi teks yang
-        // membesar (ukuran huruf sistem) memanjang ke bawah dan tidak menimpa wordmark.
-        Column(modifier = Modifier.fillMaxSize()) {
-            Spacer(modifier = Modifier.weight(1f))
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(top = 70.dp, start = 32.dp, end = 32.dp),
-                contentAlignment = Alignment.TopCenter
-            ) {
-                Tagline(visible = phase(t, TAGLINE_START, TAGLINE_END))
-            }
-        }
     }
 }
 
@@ -243,39 +207,6 @@ private fun TracedWordmark(trace: Float, fill: Float, modifier: Modifier = Modif
 
 private class Glyphs(val path: android.graphics.Path, val width: Float, val height: Float) {
     val composePath = path.asComposePath()
-}
-
-/** "Menyiapkan konser terbaik untuk kamu" + tiga titik yang berdenyut selama menunggu. */
-@Composable
-private fun Tagline(visible: Float, modifier: Modifier = Modifier) {
-    val dots = rememberInfiniteTransition(label = "dots")
-    val beat by dots.animateFloat(
-        initialValue = 0f,
-        targetValue = 3f,
-        animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing), RepeatMode.Restart),
-        label = "beat"
-    )
-    val text = buildAnnotatedString {
-        append("Menyiapkan konser terbaik untuk kamu")
-        for (i in 0 until 3) {
-            val on = beat >= i
-            withStyle(SpanStyle(color = if (on) VibrantOrange else LightTeal.copy(alpha = 0.35f))) { append(".") }
-        }
-    }
-    Text(
-        text = text,
-        modifier = modifier.graphicsLayer {
-            alpha = visible
-            translationY = (1f - visible) * 12.dp.toPx()
-        },
-        style = TextStyle(
-            fontFamily = PlusJakartaSansFontFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 14.sp,
-            color = LightTeal,
-            textAlign = TextAlign.Center
-        )
-    )
 }
 
 private val LinearEasingSoft = androidx.compose.animation.core.CubicBezierEasing(0.35f, 0f, 0.4f, 1f)
