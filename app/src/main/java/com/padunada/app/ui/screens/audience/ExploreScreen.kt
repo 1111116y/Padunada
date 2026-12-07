@@ -624,11 +624,8 @@ fun ConcertCatalogCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = when {
-                        concert.minPrice <= 0L -> "Harga di kanal resmi"
-                        concert.isTicketDataSimulated -> "Simulasi mulai ${formatRupiah(concert.minPrice)}"
-                        else -> "Mulai ${formatRupiah(concert.minPrice)}"
-                    },
+                    text = if (concert.minPrice <= 0L) "Harga di kanal resmi"
+                    else "Mulai dari ${formatRupiah(concert.minPrice)}",
                     style = MaterialTheme.typography.labelLarge,
                     color = DeepTeal,
                     maxLines = 1
