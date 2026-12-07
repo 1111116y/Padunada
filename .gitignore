@@ -13,3 +13,6 @@ tools/blender/out/
 *.jks
 *.keystore
 __pycache__/
+
+# Cadangan render Blender sebelum diganti foto AI (versi lama ada di riwayat git)
+tools/ai_photo/cadangan_blender/
