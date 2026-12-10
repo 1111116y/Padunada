@@ -517,9 +517,11 @@ private fun PanoramaLayer(path: String, modifier: Modifier) {
     var yaw by remember(path) { mutableFloatStateOf(-0.9f) }
     var pitch by remember(path) { mutableFloatStateOf(0.05f) }
     var fov by remember(path) { mutableFloatStateOf(105f) }
-    val bitmap by produceState<android.graphics.Bitmap?>(null, path) {
-        value = withContext(Dispatchers.IO) { VenuePhotos.bitmap(context, path, maxWidth = 4096) }
+    // first = selesai dimuat; second = gambar panorama (null bila berkas tidak ada atau gagal dibaca).
+    val load by produceState<Pair<Boolean, android.graphics.Bitmap?>>(false to null, path) {
+        value = true to withContext(Dispatchers.IO) { VenuePhotos.bitmap(context, path, maxWidth = 4096) }
     }
+    val bitmap = load.second
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, glView) {
         val view = glView
@@ -571,7 +573,24 @@ private fun PanoramaLayer(path: String, modifier: Modifier) {
                     }
                 }
         )
-        if (bitmap == null) CircularProgressIndicator(color = VibrantOrange, modifier = Modifier.align(Alignment.Center))
+        when {
+            bitmap != null -> Unit
+            !load.first -> CircularProgressIndicator(color = VibrantOrange, modifier = Modifier.align(Alignment.Center))
+            else -> PreviewUnavailable(Modifier.align(Alignment.Center))
+        }
+    }
+}
+
+/** Pengganti tampilan pandangan bila gambar panoramanya tidak tersedia. */
+@Composable
+private fun PreviewUnavailable(modifier: Modifier = Modifier) {
+    Column(modifier = modifier.padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("Preview tidak tersedia", style = MaterialTheme.typography.titleMedium, color = CreamBackground)
+        Text(
+            "Pandangan dari zona ini belum bisa ditampilkan.",
+            style = MaterialTheme.typography.bodySmall,
+            color = CreamBackground.copy(alpha = 0.75f)
+        )
     }
 }
 
