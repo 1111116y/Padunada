@@ -25,7 +25,7 @@ object PadunadaSeedData {
      * Naikkan setiap kali katalog contoh (konser, band) diubah, agar perangkat yang sudah punya data
      * tersimpan ikut menerima koreksi untuk konser yang belum diubah di perangkat itu.
      */
-    const val SEED_VERSION = 5
+    const val SEED_VERSION = 6
 
     // ---- Akun demo (kredensial uji, hanya untuk simulasi) ----
     const val DEMO_AUDIENCE_ID = "acc-demo-raka"
@@ -135,7 +135,7 @@ object PadunadaSeedData {
         availabilityStatus = availability,
         hasFloorPlan = false,
         statusNote = statusNote,
-        officialGuidance = "Denah dan kategori tiket belum dimodelkan Padunada. Cek detail penjualan di $officialChannel.",
+        officialGuidance = "Denah dan kategori tiket belum tersedia.",
         lastUpdated = SNAPSHOT
     )
 
@@ -425,7 +425,7 @@ object PadunadaSeedData {
         // 2. Skenario Arsip & Simulasi Lapangan: Sheila on 7 — Makassar
         Concert(
             id = "so7-makassar",
-            title = "Sheila on 7 — Tunggu Aku di Makassar",
+            title = "Sheila on 7 - Tunggu Aku di Makassar",
             eventType = "Arsip & Simulasi Lapangan",
             artistIds = listOf("sheila-on-7"),
             artistNamesDisplay = "Sheila on 7",
@@ -486,7 +486,7 @@ object PadunadaSeedData {
         // 3. BOYNEXTDOOR — KNOCK ON Vol. 2
         Concert(
             id = "boynextdoor-knock-on",
-            title = "BOYNEXTDOOR — KNOCK ON Vol. 2",
+            title = "BOYNEXTDOOR - KNOCK ON Vol. 2",
             eventType = "Konser",
             artistIds = listOf("boynextdoor"),
             artistNamesDisplay = "BOYNEXTDOOR",
@@ -568,7 +568,7 @@ object PadunadaSeedData {
         // 4. D'MASIV — Asia Home Run
         Concert(
             id = "dmasiv-asia-home-run",
-            title = "D'MASIV — Asia Home Run",
+            title = "D'MASIV - Asia Home Run",
             eventType = "Konser",
             artistIds = listOf("dmasiv"),
             artistNamesDisplay = "D'MASIV",
@@ -632,7 +632,7 @@ object PadunadaSeedData {
         // 5. 5 Seconds of Summer — Everyone's a Star!
         Concert(
             id = "5sos-everyones-a-star",
-            title = "5 Seconds of Summer — Everyone's a Star!",
+            title = "5 Seconds of Summer - Everyone's a Star!",
             eventType = "Konser",
             artistIds = listOf("5sos"),
             artistNamesDisplay = "5 Seconds of Summer",
@@ -760,7 +760,7 @@ object PadunadaSeedData {
         // 7. BTS — ARIRANG (Habis)
         Concert(
             id = "bts-arirang-gbk",
-            title = "BTS — ARIRANG",
+            title = "BTS - ARIRANG",
             eventType = "Konser",
             artistIds = listOf("bts"),
             artistNamesDisplay = "BTS",
@@ -829,7 +829,7 @@ object PadunadaSeedData {
         // 8. BIGBANG — XX: COSMOS (Stadion Panggung Tengah 360°)
         Concert(
             id = "bigbang-xx-cosmos",
-            title = "BIGBANG — XX: COSMOS",
+            title = "BIGBANG - XX: COSMOS",
             eventType = "Konser",
             artistIds = listOf("bigbang"),
             artistNamesDisplay = "BIGBANG",
@@ -916,7 +916,7 @@ object PadunadaSeedData {
         // 9. ENHYPEN — Blood Saga
         Concert(
             id = "enhypen-blood-saga",
-            title = "ENHYPEN — Blood Saga",
+            title = "ENHYPEN - Blood Saga",
             eventType = "Konser",
             artistIds = listOf("enhypen"),
             artistNamesDisplay = "ENHYPEN",
@@ -969,7 +969,7 @@ object PadunadaSeedData {
         // 10. IU — 2027 World Tour ("Detail tiket menyusul / Denah belum tersedia")
         Concert(
             id = "iu-world-tour-2027",
-            title = "IU — 2027 World Tour",
+            title = "IU - 2027 World Tour",
             eventType = "Konser",
             artistIds = listOf("iu"),
             artistNamesDisplay = "IU",
@@ -1114,7 +1114,7 @@ object PadunadaSeedData {
         // 13. Ruang Berpesta — Sleman (Perunggu, Banda Neira, Dongker)
         Concert(
             id = "ruang-berpesta-sleman",
-            title = "Ruang Berpesta — Perunggu, Banda Neira, Dongker, dan lainnya",
+            title = "Ruang Berpesta - Perunggu, Banda Neira, Dongker, dan lainnya",
             eventType = "Festival musik",
             artistIds = listOf("perunggu", "banda-neira"),
             artistNamesDisplay = "Perunggu, Banda Neira, Dongker, dan lainnya",
@@ -1226,7 +1226,7 @@ object PadunadaSeedData {
         // 15. Westlife — 25: The Anniversary World Tour
         Concert(
             id = "westlife-25-gbk",
-            title = "Westlife — 25: The Anniversary World Tour",
+            title = "Westlife - 25: The Anniversary World Tour",
             eventType = "Konser",
             artistIds = listOf("westlife"),
             artistNamesDisplay = "Westlife",
@@ -1286,7 +1286,7 @@ object PadunadaSeedData {
         // 16. Sudden Gig — Bengkel Space (Kelab / ruang musik intim)
         Concert(
             id = "sudden-gig-bengkel",
-            title = "Sudden Gig — Efek Rumah Kaca, The Adams, Seringai",
+            title = "Sudden Gig - Efek Rumah Kaca, The Adams, Seringai",
             eventType = "Gig",
             artistIds = emptyList(),
             artistNamesDisplay = "Efek Rumah Kaca, The Adams, Seringai",
@@ -1437,7 +1437,7 @@ object PadunadaSeedData {
             editorialStatus = EditorialStatus.NEEDS_CLARIFICATION,
             availabilityStatus = TicketAvailabilityStatus.DETAILS_COMING_SOON,
             hasFloorPlan = false,
-            statusNote = "Nama venue belum tercantum di panduan sumber (tercatat '—'). Perlu konfirmasi ke LotGig atau Infokonser sebelum terbit.",
+            statusNote = "Nama venue belum tercantum di panduan sumber (tercatat '-'). Perlu konfirmasi ke LotGig atau Infokonser sebelum terbit.",
             lastUpdated = "29 Nov 2026 • 14:30 WIB",
             categories = emptyList()
         ),
@@ -1487,7 +1487,7 @@ object PadunadaSeedData {
 
         // ---- Lampiran md: jadwal November–Desember 2026 (snapshot 29 Nov 2026) ----
         officialListing(
-            id = "joyland-sessions-2026", title = "Joyland Sessions — Caribou", eventType = "Festival musik",
+            id = "joyland-sessions-2026", title = "Joyland Sessions - Caribou", eventType = "Festival musik",
             artistNames = "Caribou", city = "Jakarta", venueName = "GBK City Park",
             venueFamily = VenueFamily.MULTI_STAGE, dateLabel = "29 Nov 2026", timeZone = "WIB",
             officialChannel = "Joyland", sourceUrl = "https://joylandfest.com/festival/joyland-sessions-2026/",
@@ -1500,7 +1500,7 @@ object PadunadaSeedData {
             officialChannel = "Situs konser", sourceUrl = "https://kocjakarta.com/"
         ),
         officialListing(
-            id = "syahrini-aku-kembali", title = "Syahrini — Aku Kembali", eventType = "Konser",
+            id = "syahrini-aku-kembali", title = "Syahrini - Aku Kembali", eventType = "Konser",
             artistNames = "Syahrini", city = "Jakarta", venueName = "Tennis Indoor Senayan",
             venueFamily = VenueFamily.INDOOR_ARENA, dateLabel = "1 Des 2026", timeZone = "WIB", time = "20.00 WIB (open gate 15.00)",
             officialChannel = "GUEHADIR", sourceUrl = "https://guehadir.id/event/syahrini-aku-kembali",
@@ -1572,13 +1572,13 @@ object PadunadaSeedData {
             officialChannel = "DWP", sourceUrl = "https://dwpfest.com/", promoter = "Ismaya Live"
         ),
         officialListing(
-            id = "dimash-dimensions-ina", title = "Dimash Qudaibergen — DIMENSIONS", eventType = "Konser",
+            id = "dimash-dimensions-ina", title = "Dimash Qudaibergen - DIMENSIONS", eventType = "Konser",
             artistNames = "Dimash Qudaibergen", city = "Kabupaten Bogor", venueName = "SICC Sentul",
             venueFamily = VenueFamily.HALL_CONVENTION, dateLabel = "12 Des 2026", timeZone = "WIB",
             officialChannel = "Situs konser / LOKET", sourceUrl = "https://dqdimensionsworldtourina.com/"
         ),
         officialListing(
-            id = "malcolm-todd-jkt", title = "Malcolm Todd — Do That Again Tour", eventType = "Konser",
+            id = "malcolm-todd-jkt", title = "Malcolm Todd - Do That Again Tour", eventType = "Konser",
             artistNames = "Malcolm Todd", city = "Jakarta", venueName = "GBK Basket Hall",
             venueFamily = VenueFamily.INDOOR_ARENA, dateLabel = "12 Des 2026", timeZone = "WIB", time = "20.30–22.00 WIB",
             officialChannel = "TipTip", sourceUrl = "https://tiptip.id/event/82b3097d-f05e-48da-a81c-17833d50405e",
@@ -1586,7 +1586,7 @@ object PadunadaSeedData {
             statusNote = "Sebagian kategori habis. Tiga kategori yang ditampilkan berstatus habis."
         ),
         officialListing(
-            id = "jkt48-ayo-senyumlah", title = "JKT48 — Ayo Senyumlah, konser ulang tahun ke-15",
+            id = "jkt48-ayo-senyumlah", title = "JKT48 - Ayo Senyumlah, konser ulang tahun ke-15",
             eventType = "Konser", artistNames = "JKT48", city = "Surabaya", venueName = "Graha UNESA",
             venueFamily = VenueFamily.INDOOR_ARENA, dateLabel = "19 Des 2026", timeZone = "WIB", time = "18.30 WIB",
             officialChannel = "JKT48 / LOKET",
@@ -1604,7 +1604,7 @@ object PadunadaSeedData {
 
         // ---- Lampiran md: jadwal konser 2027 (snapshot 29 Nov 2026) ----
         officialListing(
-            id = "nflying-surabaya-2027", title = "N.Flying — Into REM", eventType = "Konser",
+            id = "nflying-surabaya-2027", title = "N.Flying - Into REM", eventType = "Konser",
             artistNames = "N.Flying", city = "Surabaya", venueName = "Jawa Pos Arena",
             venueFamily = VenueFamily.INDOOR_ARENA, dateLabel = "8 Jan 2027", timeZone = "WIB",
             officialChannel = "Situs konser", sourceUrl = "https://nflyingsurabaya2027.com/"
@@ -1618,20 +1618,20 @@ object PadunadaSeedData {
             statusNote = "Nama venue belum tercantum di panduan sumber."
         ),
         officialListing(
-            id = "nflying-jakarta-2027", title = "N.Flying — Into REM", eventType = "Konser",
+            id = "nflying-jakarta-2027", title = "N.Flying - Into REM", eventType = "Konser",
             artistNames = "N.Flying", city = "Jakarta", venueName = "GBK Basket Hall",
             venueFamily = VenueFamily.INDOOR_ARENA, dateLabel = "10 Jan 2027", timeZone = "WIB",
             officialChannel = "Situs konser", sourceUrl = "https://nflyingjakarta2027.com/"
         ),
         officialListing(
-            id = "sienna-spiro-jkt", title = "Sienna Spiro — My House Tour", eventType = "Konser",
+            id = "sienna-spiro-jkt", title = "Sienna Spiro - My House Tour", eventType = "Konser",
             artistNames = "Sienna Spiro", city = "Jakarta", venueName = "Bengkel Space",
             venueFamily = VenueFamily.CLUB_INTIMATE, dateLabel = "12 Jan 2027", timeZone = "WIB",
             officialChannel = "Ismaya Live", sourceUrl = "https://ismayalive.com/siennaspirojkt",
             promoter = "Ismaya Live"
         ),
         officialListing(
-            id = "lalala-fest-2027", title = "LaLaLa Festival — Olivia Dean, Jungle, dan lainnya",
+            id = "lalala-fest-2027", title = "LaLaLa Festival - Olivia Dean, Jungle, dan lainnya",
             eventType = "Festival musik", artistNames = "Olivia Dean, Jungle, dan lainnya", city = "Tangerang",
             venueName = "ICE BSD", venueFamily = VenueFamily.HALL_CONVENTION,
             dateLabel = "17 Jan 2027", timeZone = "WIB", officialChannel = "Situs festival",
@@ -1652,19 +1652,19 @@ object PadunadaSeedData {
             promoter = "Rajawali Indonesia"
         ),
         officialListing(
-            id = "the-script-jkt-2027", title = "The Script — Man in the Arena", eventType = "Konser",
+            id = "the-script-jkt-2027", title = "The Script - Man in the Arena", eventType = "Konser",
             artistNames = "The Script", city = "Jakarta", venueName = "Indonesia Arena",
             venueFamily = VenueFamily.INDOOR_ARENA, dateLabel = "3 Apr 2027", timeZone = "WIB",
             officialChannel = "Situs konser / TipTip", sourceUrl = "https://thescriptjkt.com/"
         ),
         officialListing(
-            id = "m2m-two-tour-jkt", title = "M2M — TWO. Tour", eventType = "Konser",
+            id = "m2m-two-tour-jkt", title = "M2M - TWO. Tour", eventType = "Konser",
             artistNames = "M2M", city = "Jakarta", venueName = "Tennis Indoor Senayan",
             venueFamily = VenueFamily.INDOOR_ARENA, dateLabel = "10 Apr 2027", timeZone = "WIB",
             officialChannel = "Situs konser / LOKET", sourceUrl = "https://m2minjakarta.com/"
         ),
         officialListing(
-            id = "nct-wish-face-our-wish", title = "NCT WISH — Face Our WISH", eventType = "Konser",
+            id = "nct-wish-face-our-wish", title = "NCT WISH - Face Our WISH", eventType = "Konser",
             artistNames = "NCT WISH", city = "Tangerang", venueName = "ICE BSD Hall 5",
             venueFamily = VenueFamily.HALL_CONVENTION, dateLabel = "10 Apr 2027", timeZone = "WIB",
             officialChannel = "Weverse", sourceUrl = "https://weverse.io/nctwish/notice/39830?hl=ko",

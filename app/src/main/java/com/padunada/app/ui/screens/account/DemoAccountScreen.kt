@@ -546,7 +546,7 @@ private fun LicensesDialog(onDismiss: () -> Unit) {
             "Comfortaa" to "licenses/OFL-Comfortaa.txt"
         ).joinToString(separator = "\n\n") { (name, path) ->
             val body = runCatching { context.assets.open(path).bufferedReader().use { it.readText() } }.getOrDefault("")
-            "— $name —\n\n$body"
+            "- $name -\n\n$body"
         }
     }
     AlertDialog(

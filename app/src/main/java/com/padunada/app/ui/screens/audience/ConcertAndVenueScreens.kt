@@ -214,7 +214,7 @@ fun ConcertDetailScreen(
                                 label = "Lokasi",
                                 value = "${concert.venueName}, ${concert.city} (${concert.venueFamily.label})",
                                 actionLabel = if (mapsQuery != null) "Buka di Google Maps" else null,
-                                note = if (mapsQuery == null) "Venue simulasi — tidak ada di Google Maps" else null,
+                                note = if (mapsQuery == null) "Venue simulasi - tidak ada di Google Maps" else null,
                                 onClick = mapsQuery?.let { q -> { MapsLauncher.open(mapsContext, q) } }
                             )
                         }
@@ -317,9 +317,9 @@ fun ConcertDetailScreen(
                     ) {
                         Text(
                             text = if (concert.availabilityStatus == TicketAvailabilityStatus.DETAILS_COMING_SOON) {
-                                "Detail kategori tiket menyusul sesuai pengumuman resmi (${concert.officialChannel})."
+                                "Detail kategori tiket menyusul."
                             } else {
-                                "Kategori tiket belum dimodelkan di Padunada. Lihat kategori dan harga resmi di ${concert.officialChannel}."
+                                "Kategori tiket belum tersedia."
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MutedSlate,
