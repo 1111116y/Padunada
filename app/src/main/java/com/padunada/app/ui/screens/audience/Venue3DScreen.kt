@@ -99,7 +99,12 @@ import com.padunada.app.ui.components.venue3d.SectionKind
 import com.padunada.app.ui.components.venue3d.Vec3
 import com.padunada.app.ui.components.venue3d.VenueLayout
 import com.padunada.app.ui.components.venue3d.VenueModel
+import com.padunada.app.ui.components.venue3d.HeroTemplates
+import com.padunada.app.ui.components.venue3d.ShowThemes
+import com.padunada.app.ui.components.venue3d.Templates
 import com.padunada.app.ui.components.venue3d.gl.DynamicScene
+import com.padunada.app.ui.components.venue3d.gl.LedArt
+import com.padunada.app.ui.components.venue3d.gl.ShowScene
 import com.padunada.app.ui.components.venue3d.gl.StaticScene
 import com.padunada.app.ui.components.venue3d.gl.VenueGlView
 import com.padunada.app.ui.theme.CardSurface
@@ -213,7 +218,7 @@ fun Venue3DScreen(
     val ready = assetState as? AssetLoad.Ready
     if (ready == null) {
         Box(
-            modifier = Modifier.fillMaxSize().background(Color(0xFFEAF0E6)),
+            modifier = Modifier.fillMaxSize().background(NightBackdrop),
             contentAlignment = Alignment.Center
         ) {
             CircularProgressIndicator(color = VibrantOrange)
@@ -260,7 +265,7 @@ private fun Venue3DContent(
     val scope = rememberCoroutineScope()
     val textMeasurer = rememberTextMeasurer()
     val layout = remember(concert) { VenueLayout(concert) }
-    val model = remember(layout, asset) { VenueModel(layout, asset) }
+    val model = remember(layout, asset) { VenueModel(layout, asset, liveShow = true) }
     val crowd = remember(model) { model.crowd() }
     val span = model.worldSpan
 
@@ -426,6 +431,16 @@ private fun Venue3DContent(
     }
     LaunchedEffect(glView, model) {
         val view = glView ?: return@LaunchedEffect
+        val show = withContext(Dispatchers.Default) {
+            val theme = ShowThemes.of(concert.id)
+            val (title, subtitle) = ShowThemes.screenText(concert.title)
+            val art = LedArt(context, theme, title, subtitle)
+            ShowScene(
+                theme, model.stageGlows, art.main(), art.side(), art.ribbon(),
+                tiers = if (layout.isBowl) layout.tiers else emptyList(),
+                room = model.interior?.rect
+            )
+        }
         view.renderer.submitStatic(
             StaticScene(
                 mesh = model.staticMesh,
@@ -433,7 +448,8 @@ private fun Venue3DContent(
                 batches = model.staticBatches.values.toList(),
                 fogDensity = 0.2f / span,
                 shadowCenter = Vec3(layout.footprint.cx, 0f, layout.footprint.cz),
-                shadowRadius = span * 0.85f
+                shadowRadius = span * 0.85f,
+                show = show
             )
         )
         view.requestRender()
@@ -444,13 +460,24 @@ private fun Venue3DContent(
         focusCategoryId = if (step != Step3D.ZONE) selectedCatId else null,
         selectedSeatId = selectedSeatId,
         hiddenSeatId = if (step == Step3D.VIEW) selectedSeatId else null,
-        selectedSeatIds = pickedSeatIds
+        selectedSeatIds = pickedSeatIds,
+        immersive = step == Step3D.VIEW
     )
     LaunchedEffect(glView, viewState) {
         val view = glView ?: return@LaunchedEffect
-        view.renderer.submitDynamic(
-            DynamicScene(model.zoneFloors(viewState), model.seatInstances(viewState), listOf(crowd.first, crowd.second))
-        )
+        // Kursi dan penonton di sekitar kamera memakai model rinci, yang jauh memakai model sederhana.
+        val eye = poseFor(step).eye
+        val inPov = step == Step3D.VIEW
+        val pickingSeat = step == Step3D.SEAT
+        val scene = withContext(Dispatchers.Default) {
+            val seats = model.seatInstances(viewState)
+            val (people, tables) = crowd
+            // Saat memilih kursi pengguna bisa mendekat, jadi semua kursi tetap model biasa.
+            val seatBatches = if (pickingSeat) listOf(seats) else seats.split(eye, 7f, listOf(HeroTemplates.seat), 32f, Templates.seatFar)
+            val peopleBatches = if (pickingSeat) listOf(people) else people.split(eye, 9f, if (inPov) HeroTemplates.people else emptyList(), 35f, HeroTemplates.crowdFar)
+            DynamicScene(model.zoneFloors(viewState), seatBatches + peopleBatches + tables)
+        }
+        view.renderer.submitDynamic(scene)
         view.requestRender()
     }
     LaunchedEffect(glView) {
@@ -462,7 +489,7 @@ private fun Venue3DContent(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(Color(0xFFEAF0E6))) {
+    Box(modifier = Modifier.fillMaxSize().background(NightBackdrop)) {
         AndroidView(
             factory = { ctx -> VenueGlView(ctx).also { glView = it } },
             modifier = Modifier.fillMaxSize(),
@@ -874,6 +901,9 @@ private fun Pill(text: String, fg: Color, bg: Color) {
 }
 
 // ---- Gambar label di atas scene ----
+
+/** Warna dasar sebelum adegan malam selesai digambar. */
+private val NightBackdrop = Color(0xFF0B0A12)
 
 private val LabelStyle = TextStyle(
     fontFamily = PlusJakartaSansFontFamily,
