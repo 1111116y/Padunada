@@ -992,6 +992,8 @@ class VenueModel(
     private fun liveRound(mb: MeshBuilder, beams: MeshBuilder, c: Vec3, r: Float, h: Float) {
         val tau = (2 * PI).toFloat()
         mb.cylinder(c.x, c.z, r + 0.04f, h - 0.07f, h, 48, theme.sun, emissive = 1f, cap = false)
+        // Lis LED di muka panggung: dari bawah, dinding panggung tidak lagi hitam polos.
+        mb.cylinder(c.x, c.z, r + 0.03f, h * 0.62f, h - 0.12f, 48, theme.deep * 0.7f, top = theme.mid, emissive = 0.55f, cap = false)
         val y0 = h + 6.5f
         val y1 = h + 12f
         val outer = r * 0.82f
@@ -1009,6 +1011,9 @@ class VenueModel(
         }
         mb.ellipseBand(outer, outer, y1 + 0.2f, outer, outer, y1 + 0.8f, 0f, tau, n, black, cx = c.x, cz = c.z)
         mb.ellipseBand(outer, outer, y0 - 0.6f, outer, outer, y0 - 0.1f, 0f, tau, n, black, cx = c.x, cz = c.z)
+        // Celah antara layar luar dan dalam ditutup supaya sisi belakang layar tidak terlihat dari bawah.
+        mb.ellipseBand(outer, outer, y0 - 0.1f, inner, inner, y0 + 0.03f, 0f, tau, n, black, cx = c.x, cz = c.z)
+        mb.ellipseBand(inner, inner, y1 - 0.03f, outer, outer, y1 + 0.2f, 0f, tau, n, black, cx = c.x, cz = c.z)
         for (i in 0 until 24) {
             val a = tau * i / 24
             val el = if (i % 2 == 1) 0.55f else 0.30f

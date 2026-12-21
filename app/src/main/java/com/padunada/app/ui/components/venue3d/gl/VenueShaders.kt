@@ -138,6 +138,7 @@ uniform float uRibbonRepeat;
 uniform vec4 uBowl;
 uniform vec4 uRoom;
 uniform float uInterior;
+uniform float uHouse; // 0..1: lampu rumah menyala saat memilih zona/kursi
 out vec4 fragColor;
 $COMMON
 float keyShadow() {
@@ -205,9 +206,9 @@ void main() {
         // Lampu rumah redup dari atas + pantulan ruang yang hangat keabu-abuan.
         vec3 L = normalize(uKeyDir);
         float sh = uShadows == 1 ? keyShadow() : 1.0;
-        vec3 ambient = mix(vec3(0.150, 0.130, 0.136), vec3(0.185, 0.178, 0.215), 0.5 + 0.5 * n.y);
+        vec3 ambient = mix(vec3(0.150, 0.130, 0.136), vec3(0.185, 0.178, 0.215), 0.5 + 0.5 * n.y) * (1.0 + 1.5 * uHouse);
         float ao = abs(n.y) < 0.5 ? mix(0.55, 1.0, clamp(vWorld.y / 1.4, 0.0, 1.0)) : 1.0;
-        vec3 key = vec3(1.0, 0.94, 0.95) * 0.62;
+        vec3 key = vec3(1.0, 0.94, 0.95) * 0.62 * (1.0 + 1.1 * uHouse);
         // Di luar venue: cahaya bulan kebiruan yang jauh lebih redup.
         float night = smoothstep(0.54, 0.68, length(vWorld.xz - uVenue.xy) / uVenue.z);
         if (uBowl.w > 0.0) night = max(night, max(step(uBowl.w + 3.2, vWorld.y) * 0.8, smoothstep(1.86, 1.90, length(vWorld.xz / uBowl.xy)) * 0.7));
@@ -222,7 +223,7 @@ void main() {
             float ang = atan(e.y, e.x);
             float pool = pow(0.5 + 0.5 * cos(ang * 26.0), 2.2);
             float hh = smoothstep(uBowl.z, uBowl.w, vWorld.y) * (1.0 - smoothstep(uBowl.w + 1.5, uBowl.w + 4.0, vWorld.y));
-            light += vec3(1.0, 0.87, 0.74) * pool * hh * step(0.95, r) * step(r, 1.9) * max(n.y * 0.6 + 0.4, 0.0) * 0.85;
+            light += vec3(1.0, 0.87, 0.74) * pool * hh * step(0.95, r) * step(r, 1.9) * max(n.y * 0.6 + 0.4, 0.0) * 0.85 * (1.0 - 0.6 * uHouse);
         }
 
         // Cahaya panggung berwarna: kuat di dekat panggung, melembut ke tribun.
@@ -236,7 +237,7 @@ void main() {
             float fall = 1.0 / (1.0 + pow(ds / (uStageSize[i] * 0.95), 2.0));
             vec3 tint = mix(uTintHot, uTintMid, clamp(ds / (uStageSize[i] * 2.2), 0.0, 1.0));
             tint = mix(vec3(dot(tint, vec3(0.33))), tint, 0.55) * 0.85 + vec3(0.27, 0.25, 0.26);
-            light += tint * max(dot(n, ls) * 0.75 + 0.25, 0.0) * fall * 2.1;
+            light += tint * max(dot(n, ls) * 0.75 + 0.25, 0.0) * fall * 2.1 * (1.0 - 0.55 * uHouse);
             vec3 hs = normalize(ls + v);
             spec += tint * pow(max(dot(n, hs), 0.0), shin) * gloss * fall * 2.0;
         }

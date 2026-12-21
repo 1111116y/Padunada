@@ -15,6 +15,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
 import kotlin.math.max
 import kotlin.math.min
 import androidx.compose.animation.core.tween
@@ -414,6 +415,17 @@ private fun Venue3DContent(
     }
     BackHandler { back() }
 
+    // Lampu rumah menyala saat memilih, lalu meredup menuju suasana konser saat melihat dari kursi.
+    val houseLights by animateFloatAsState(
+        targetValue = when (step) {
+            Step3D.ZONE -> 0.45f
+            Step3D.SEAT -> 1f
+            Step3D.VIEW -> 0f
+        },
+        animationSpec = tween(durationMillis = 1400, easing = FastOutSlowInEasing),
+        label = "houseLights"
+    )
+
     // ---- GL view dan data scene ----
     var glView by remember { mutableStateOf<VenueGlView?>(null) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -482,8 +494,9 @@ private fun Venue3DContent(
     }
     LaunchedEffect(glView) {
         val view = glView ?: return@LaunchedEffect
-        snapshotFlow { currentPose() }.collect { pose ->
+        snapshotFlow { currentPose() to houseLights }.collect { (pose, house) ->
             view.renderer.pose = pose
+            view.renderer.houseLights = house
             view.renderer.interior = model.interior?.factor(pose.eye) ?: 0f
             view.requestRender()
         }

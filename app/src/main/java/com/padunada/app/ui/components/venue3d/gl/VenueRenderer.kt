@@ -73,6 +73,12 @@ class VenueRenderer : GLSurfaceView.Renderer {
 
     /** 0..1: seberapa jauh kamera berada di dalam ruang tertutup (langit diganti langit-langit gelap). */
     @Volatile var interior: Float = 0f
+
+    /**
+     * 0..1: lampu rumah. Menyala saat memilih zona/kursi supaya warna status kursi mudah dibedakan
+     * (kabut dan berkas ikut menipis), padam saat melihat dari kursi.
+     */
+    @Volatile var houseLights: Float = 0f
     @Volatile private var pendingStatic: StaticScene? = null
     @Volatile private var pendingDynamic: DynamicScene? = null
     private var lastStatic: StaticScene? = null
@@ -190,6 +196,7 @@ class VenueRenderer : GLSurfaceView.Renderer {
         GLES30.glUniform1f(u(program, "uFogDensity"), fogDensity)
         showUniforms(program, look)
         bowlUniforms(look)
+        GLES30.glUniform1f(u(program, "uHouse"), houseLights)
         val room = look.room
         GLES30.glUniform1f(u(program, "uInterior"), if (room == null) 0f else interior)
         if (room != null) GLES30.glUniform4f(u(program, "uRoom"), room.x0, room.z0, room.x1, room.z1)
@@ -213,7 +220,7 @@ class VenueRenderer : GLSurfaceView.Renderer {
         GLES30.glUniformMatrix4fv(u(beamProgram, "uLightVP"), 1, false, lightVP, 0)
         GLES30.glUniform1i(u(beamProgram, "uInstanced"), 0)
         GLES30.glUniform3f(u(beamProgram, "uEye"), p.eye.x, p.eye.y, p.eye.z)
-        GLES30.glUniform1f(u(beamProgram, "uBeam"), 0.62f)
+        GLES30.glUniform1f(u(beamProgram, "uBeam"), 0.62f * (1f - 0.6f * houseLights))
         GLES30.glEnable(GLES30.GL_BLEND)
         GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE)
         GLES30.glDepthMask(false)
@@ -238,8 +245,8 @@ class VenueRenderer : GLSurfaceView.Renderer {
         linear(prog, "uTintHot", look.theme.hot)
         GLES30.glUniform3f(u(prog, "uVenue"), center.x, center.z, radius)
         GLES30.glUniform3f(u(prog, "uHazeColor"), HAZE.x, HAZE.y, HAZE.z)
-        GLES30.glUniform1f(u(prog, "uHazeDensity"), 0.62f / radius)
-        GLES30.glUniform1f(u(prog, "uGlow"), 0.040f)
+        GLES30.glUniform1f(u(prog, "uHazeDensity"), 0.62f / radius * (1f - 0.75f * houseLights))
+        GLES30.glUniform1f(u(prog, "uGlow"), 0.040f * (1f - 0.6f * houseLights))
     }
 
     private fun linear(prog: Int, name: String, c: Rgb) =
