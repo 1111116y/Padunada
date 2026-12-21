@@ -58,3 +58,22 @@ panggung) dan `meta.json` berisi pose kamera yang benar-benar dipakai (kamera zo
 terhalang dinding; mata POV dimundurkan bila menempel panggung/pagar). Setelah admin mengubah denah, ulangi
 langkah 1–2 untuk konser itu (hapus foldernya dulu). Tes `renderedPhotosMatchTheirConcertLayouts` menjaga
 agar foto basi tidak ikut rilis.
+
+## Panorama POV suasana konser
+
+Pemandangan 360° dari kursi (`pano_<id>.webp`) dirender terpisah dengan suasana konser malam: layar LED,
+pita LED di tribun, berkas lampu, kabut, kursi dan penonton rinci. `overview`, `zone_*`, dan `meta.json`
+tidak berubah karena posisi matanya memakai `panoEye` dari `meta.json` yang sudah ada.
+
+```
+BLENDER=<blender.exe> bash tools/blender/pov_all.sh <folder scene ekspor> [konser ...]
+```
+
+- `pov_art.py` membuat gambar layar LED dari judul konser. Isinya hanya teks polos dan bentuk abstrak:
+  tanpa logo, foto, atau wajah artis.
+- `pov_themes.json` menyimpan warna tiap konser. Warna yang sama dipakai mode 3D lewat `ShowThemes`
+  (`ShowLook.kt`), jadi ubah keduanya bersamaan.
+- `pov_render.py` merender satu konser. Satu zona butuh ±3 menit di Intel Arc. Zona yang sudah selesai
+  dilewati, jadi render bisa dilanjutkan.
+- Hasilnya ada di `tools/blender/out/pov/<konser>/`. Periksa dulu, lalu salin `pano_*.webp` ke
+  `app/src/main/assets/venue_photos/<konser>/`.

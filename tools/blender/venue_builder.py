@@ -762,11 +762,15 @@ def hall(g, room):
         g.box(room.x1 - 1.3, 0, z, room.x1 - 0.3, h, z + 1, PAL["concrete"])
         # Rangka atap segitiga (truss) melintang.
         g.box(room.x0, h - 1.0, z + 0.3, room.x1, h - 0.6, z + 0.7, PAL["steel"], ao=0)
-        n = int(room.w / 3)
+        g.box(room.x0, h + 0.55, z + 0.38, room.x1, h + 0.75, z + 0.62, PAL["steel"], ao=0)
+        # Batang silang zig-zag antara dua pipa.
+        n = int(room.w / 3) * 2
+        t = 0.07
         for k in range(n):
             xa = room.x0 + room.w * k / n
             xb = room.x0 + room.w * (k + 1) / n
-            g.quad((xa, h - 0.6, z + 0.5), (xb, h - 0.6, z + 0.5), (xb, h - 0.6 + 0.08, z + 0.5), (xa, h + 0.3, z + 0.5), PAL["steel"])
+            ya, yb = (h - 0.6, h + 0.55) if k % 2 == 0 else (h + 0.55, h - 0.6)
+            g.quad((xa - t, ya, z + 0.5), (xa + t, ya, z + 0.5), (xb + t, yb, z + 0.5), (xb - t, yb, z + 0.5), PAL["steel"])
         z += 9
     # Lampu industri gantung.
     for x in np.arange(room.x0 + 6, room.x1 - 4, 12):

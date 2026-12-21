@@ -1,0 +1,20 @@
+{
+ "5sos-everyones-a-star": {"main": "5 SECONDS\nOF SUMMER", "sub": "EVERYONE'S A STAR!", "ribbon": "EVERYONE'S A STAR!", "deep": "#1E1259", "mid": "#7A1FA8", "hot": "#F2438F", "sun": "#FFC27A", "motif": "sun"},
+ "admin-draft-sim-lereng": {"main": "GEMA LERENG", "ribbon": "LANGIT SENJA", "deep": "#10243F", "mid": "#3C4F86", "hot": "#E9744F", "sun": "#FFD08A", "motif": "sun"},
+ "admin-val-sim-ballroom": {"main": "MALAM\nSENANDIKA", "ribbon": "MALAM SENANDIKA", "deep": "#1C1033", "mid": "#5B2A5E", "hot": "#C8663F", "sun": "#FFD79A", "motif": "rings"},
+ "bigbang-xx-cosmos": {"main": "BIGBANG", "sub": "XX: COSMOS", "ribbon": "XX: COSMOS", "deep": "#080B33", "mid": "#3323A3", "hot": "#B23BE0", "sun": "#8FE3FF", "motif": "rings"},
+ "boynextdoor-knock-on": {"main": "BOYNEXTDOOR", "sub": "KNOCK ON VOL. 2", "ribbon": "KNOCK ON VOL. 2", "deep": "#0D2A6B", "mid": "#2C6BD1", "hot": "#FF7E54", "sun": "#FFE08A", "motif": "slats"},
+ "bts-arirang-gbk": {"main": "BTS", "sub": "ARIRANG", "ribbon": "ARIRANG", "deep": "#2A0B2E", "mid": "#8E1B4A", "hot": "#F0503C", "sun": "#FFC98C", "motif": "sun"},
+ "deliwafa-surabaya": {"main": "DELIWAFA\nFESTIVAL", "sub": "VOL. 6", "ribbon": "VOL. 6", "deep": "#2B0F57", "mid": "#A02392", "hot": "#FF5F7A", "sun": "#FFD37A", "motif": "slats"},
+ "dmasiv-asia-home-run": {"main": "D'MASIV", "sub": "ASIA HOME RUN", "ribbon": "ASIA HOME RUN", "deep": "#0A2540", "mid": "#146C86", "hot": "#F27A3A", "sun": "#FFD48C", "motif": "sun"},
+ "enhypen-blood-saga": {"main": "ENHYPEN", "sub": "BLOOD SAGA", "ribbon": "BLOOD SAGA", "deep": "#17051A", "mid": "#6A0A2C", "hot": "#D4152F", "sun": "#FF9C78", "motif": "rings"},
+ "jaga-irama-jambi": {"main": "JAGA IRAMA", "ribbon": "JAGA IRAMA", "deep": "#0B2B3B", "mid": "#1F7A6E", "hot": "#F0883A", "sun": "#FFE19A", "motif": "sun"},
+ "maroon5-jis": {"main": "MAROON 5", "ribbon": "MAROON 5", "deep": "#26081F", "mid": "#8A1436", "hot": "#F05A35", "sun": "#FFCB85", "motif": "slats"},
+ "prambanan-jazz-2027": {"main": "PRAMBANAN\nJAZZ", "ribbon": "PRAMBANAN JAZZ FESTIVAL", "deep": "#141248", "mid": "#4C2F93", "hot": "#E2715A", "sun": "#FFD992", "motif": "sun"},
+ "ruang-berpesta-sleman": {"main": "RUANG\nBERPESTA", "ribbon": "RUANG BERPESTA", "deep": "#1B0F4F", "mid": "#C0268A", "hot": "#FF6B4A", "sun": "#FFE27A", "motif": "slats"},
+ "savaya-nye-bali": {"main": "NEW YEAR'S\nEVE", "ribbon": "BALI", "deep": "#0E2150", "mid": "#A5317F", "hot": "#FF7450", "sun": "#FFE0A0", "motif": "sun"},
+ "so7-makassar": {"main": "SHEILA ON 7", "sub": "TUNGGU AKU DI MAKASSAR", "ribbon": "TUNGGU AKU DI MAKASSAR", "deep": "#0C2C4F", "mid": "#1D7FA0", "hot": "#F48B3C", "sun": "#FFE48F", "motif": "sun"},
+ "sore-di-jogja": {"main": "SORE\nDI JOGJA", "ribbon": "SORE DI JOGJA", "deep": "#2A1A4C", "mid": "#A33F62", "hot": "#F58043", "sun": "#FFD98A", "motif": "sun"},
+ "sudden-gig-bengkel": {"main": "SUDDEN GIG", "ribbon": "SUDDEN GIG", "deep": "#120A20", "mid": "#7A1440", "hot": "#F2452E", "sun": "#FFB46B", "motif": "rings"},
+ "westlife-25-gbk": {"main": "WESTLIFE", "sub": "25: THE ANNIVERSARY WORLD TOUR", "ribbon": "25: THE ANNIVERSARY WORLD TOUR", "deep": "#0B1650", "mid": "#3148B8", "hot": "#C763C9", "sun": "#FFDFA0", "motif": "sun"}
+}
