@@ -63,7 +63,7 @@ class DynamicScene(
 
 /**
  * Renderer OpenGL ES 3 untuk denah venue bersuasana konser malam (shader di [VenueShaders]).
- * - Lampu rumah redup dengan shadow map (2048², PCF 3x3), dirender ulang hanya saat isi scene berubah.
+ * - Lampu rumah redup dengan shadow map (2048², PCF 4 sampel), dirender ulang hanya saat isi scene berubah.
  * - Cahaya panggung berwarna, layar LED dan pita tribun bergambar ([LedArt]), kolam cahaya di tribun atas.
  * - Kabut yang disinari panggung (airlight analitik) dan berkas lampu aditif bertepi lembut.
  * - Instancing untuk kursi, penonton, pohon, mobil; langit malam; tone mapping ACES, gamma, vignette.
@@ -181,7 +181,6 @@ class VenueRenderer : GLSurfaceView.Renderer {
         val p = pose ?: return
         val look = show ?: return
         CameraMatrices.viewProjection(p, width, height, viewProj)
-        drawSky(p.eye, look)
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
         GLES30.glDepthFunc(GLES30.GL_LEQUAL)
         GLES30.glDisable(GLES30.GL_CULL_FACE)
@@ -213,6 +212,8 @@ class VenueRenderer : GLSurfaceView.Renderer {
         }
 
         drawGeometry(program)
+        // Langit digambar setelah geometri: hanya piksel yang masih kosong yang dihitung.
+        drawSky(p.eye, look)
 
         // Berkas lampu: aditif, tanpa menulis depth.
         GLES30.glUseProgram(beamProgram)
@@ -355,7 +356,7 @@ class VenueRenderer : GLSurfaceView.Renderer {
 
     /** Langit malam berbasis arah pandang: cakrawala memakai warna kabut yang sama dengan tanah jauh. */
     private fun drawSky(eye: Vec3, look: ShowScene) {
-        GLES30.glDisable(GLES30.GL_DEPTH_TEST)
+        GLES30.glDepthMask(false)
         GLES30.glUseProgram(skyProgram)
         Matrix.invertM(invViewProj, 0, viewProj, 0)
         GLES30.glUniformMatrix4fv(u(skyProgram, "uInvViewProj"), 1, false, invViewProj, 0)
@@ -367,6 +368,7 @@ class VenueRenderer : GLSurfaceView.Renderer {
         GLES30.glBindVertexArray(skyVao)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
         GLES30.glBindVertexArray(0)
+        GLES30.glDepthMask(true)
     }
 
     private val uniformCache = HashMap<String, Int>()
@@ -540,5 +542,17 @@ class VenueGlView(context: Context) : GLSurfaceView(context) {
         preserveEGLContextOnPause = true
         setRenderer(renderer)
         renderMode = RENDERMODE_WHEN_DIRTY
+    }
+
+    /** Layar HP sangat rapat; gambar 1,5 megapiksel dengan MSAA tetap tajam dan jauh lebih ringan. */
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w <= 0 || h <= 0) return
+        val scale = sqrt(MAX_PIXELS / (w.toFloat() * h)).coerceAtMost(1f)
+        holder.setFixedSize((w * scale).roundToInt(), (h * scale).roundToInt())
+    }
+
+    private companion object {
+        const val MAX_PIXELS = 1_500_000f
     }
 }

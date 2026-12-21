@@ -1009,8 +1009,8 @@ class VenueModel(
             // Sisi dalam dibalik supaya teksnya terbaca dari bawah layar.
             mb.screenQuad(p(inner, a0, y0), p(inner, a1, y0), p(inner, a1, y1), p(inner, a0, y1), Mat.SCREEN, 1f - u1, 0.2f, 1f - u0, 0.8f)
         }
-        mb.ellipseBand(outer, outer, y1 + 0.2f, outer, outer, y1 + 0.8f, 0f, tau, n, black, cx = c.x, cz = c.z)
-        mb.ellipseBand(outer, outer, y0 - 0.6f, outer, outer, y0 - 0.1f, 0f, tau, n, black, cx = c.x, cz = c.z)
+        mb.ellipseBand(outer, outer, y1 - 0.02f, outer, outer, y1 + 0.8f, 0f, tau, n, black, cx = c.x, cz = c.z)
+        mb.ellipseBand(outer, outer, y0 - 0.6f, outer, outer, y0 + 0.02f, 0f, tau, n, black, cx = c.x, cz = c.z)
         // Celah antara layar luar dan dalam ditutup supaya sisi belakang layar tidak terlihat dari bawah.
         mb.ellipseBand(outer, outer, y0 - 0.1f, inner, inner, y0 + 0.03f, 0f, tau, n, black, cx = c.x, cz = c.z)
         mb.ellipseBand(inner, inner, y1 - 0.03f, outer, outer, y1 + 0.2f, 0f, tau, n, black, cx = c.x, cz = c.z)
@@ -1154,7 +1154,7 @@ class VenueModel(
         val EventFloor = Rgb.hex(0x4A494E)
         val Barricade = Rgb.hex(0x5C6068)
         /** Kain kursi abu-abu kebiruan saat dilihat dari kursi. */
-        val SeatFabric = Rgb.hex(0x646E7F)
+        val SeatFabric = Rgb.hex(0x7C8799)
     }
 
     /** Semua kursi dengan warna sesuai status. */

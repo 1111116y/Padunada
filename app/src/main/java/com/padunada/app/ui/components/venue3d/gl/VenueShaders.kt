@@ -144,13 +144,11 @@ $COMMON
 float keyShadow() {
     vec3 p = vLightPos.xyz / vLightPos.w * 0.5 + 0.5;
     if (p.x <= 0.0 || p.x >= 1.0 || p.y <= 0.0 || p.y >= 1.0 || p.z >= 1.0) return 1.0;
-    float s = 0.0;
-    for (int x = -1; x <= 1; x++) {
-        for (int y = -1; y <= 1; y++) {
-            s += texture(uShadowMap, vec3(p.xy + vec2(float(x), float(y)) * uShadowTexel, p.z - 0.0008));
-        }
-    }
-    return s / 9.0;
+    // Empat sampel berfilter linear: selembut 3x3, tetapi kurang dari separuh biayanya di HP.
+    vec2 o = vec2(0.8, -0.8) * uShadowTexel;
+    float z = p.z - 0.0008;
+    return (texture(uShadowMap, vec3(p.xy + o.xx, z)) + texture(uShadowMap, vec3(p.xy + o.xy, z))
+        + texture(uShadowMap, vec3(p.xy + o.yx, z)) + texture(uShadowMap, vec3(p.xy + o.yy, z))) * 0.25;
 }
 
 void main() {
@@ -187,20 +185,22 @@ void main() {
     } else {
         // Detail permukaan prosedural.
         vec3 base = toLinear(vColor);
+        // Butiran halus tidak terlihat dari jauh, jadi hanya dihitung di dekat kamera.
+        float fine = 1.0 - smoothstep(30.0, 55.0, dist);
         if (mat == 1) {
-            float t = vnoise(uvw * 5.0) * 0.55 + vnoise(uvw * 21.0) * 0.45;
+            float t = fine > 0.0 ? mix(0.5, vnoise(uvw * 5.0) * 0.55 + vnoise(uvw * 21.0) * 0.45, fine) : 0.5;
             base *= 0.80 + 0.32 * t;
             // Beton dan kain pucat tampak abu-abu, bukan putih, di bawah lampu konser.
             base *= mix(1.0, 0.58, smoothstep(0.28, 0.62, dot(base, vec3(0.33))));
         } else if (mat == 2) {
-            float t = vnoise(uvw * 0.3) * 0.5 + vnoise(uvw * 3.5) * 0.3 + vnoise(uvw * 15.0) * 0.2;
+            float t = vnoise(uvw * 0.3) * 0.5 + (fine > 0.0 ? mix(0.25, vnoise(uvw * 3.5) * 0.3 + vnoise(uvw * 15.0) * 0.2, fine) : 0.25);
             base *= (0.70 + 0.46 * t) * vec3(0.38, 0.40, 0.36);
         } else if (mat == 6) {
             base *= (0.70 + 0.55 * vnoise(uvw * 2.6 + vWorld.y)) * 0.65;
         } else if (mat == 3) {
-            base *= 0.94 + 0.10 * vnoise(vec2(uvw.x * 0.6, uvw.y * 9.0));
+            base *= fine > 0.0 ? 0.94 + 0.10 * mix(0.5, vnoise(vec2(uvw.x * 0.6, uvw.y * 9.0)), fine) : 0.99;
         } else {
-            base *= 0.95 + 0.08 * vnoise(uvw * 2.5);
+            base *= fine > 0.0 ? 0.95 + 0.08 * mix(0.5, vnoise(uvw * 2.5), fine) : 0.99;
         }
 
         // Lampu rumah redup dari atas + pantulan ruang yang hangat keabu-abuan.
@@ -309,7 +309,7 @@ void main() {
     const val SKY_VERTEX = """#version 300 es
 void main() {
     vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
-    gl_Position = vec4(p * 2.0 - 1.0, 0.9999, 1.0);
+    gl_Position = vec4(p * 2.0 - 1.0, 1.0, 1.0);
 }
 """
 

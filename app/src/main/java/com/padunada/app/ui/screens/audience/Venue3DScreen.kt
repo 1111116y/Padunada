@@ -484,8 +484,15 @@ private fun Venue3DContent(
         val scene = withContext(Dispatchers.Default) {
             val seats = model.seatInstances(viewState)
             val (people, tables) = crowd
-            // Saat memilih kursi pengguna bisa mendekat, jadi semua kursi tetap model biasa.
-            val seatBatches = if (pickingSeat) listOf(seats) else seats.split(eye, 7f, listOf(HeroTemplates.seat), 32f, Templates.seatFar)
+            // Saat memilih kursi pengguna bisa mendekat, jadi baris yang bisa dipilih (dan sekitarnya) tetap model biasa.
+            val seatBatches = if (pickingSeat) {
+                val rows = layout.seats.filter { it.categoryId == selectedCatId && it.dataSeatId != null }.map { it.pos }
+                val focus = if (rows.isEmpty()) poseFor(step).target else rows.fold(Vec3(0f, 0f, 0f)) { a, p -> a + p } * (1f / rows.size)
+                val reach = rows.maxOfOrNull { (it - focus).length() } ?: 0f
+                seats.split(focus, 0f, emptyList(), (reach + 6f).coerceIn(12f, 45f), Templates.seatFar)
+            } else {
+                seats.split(eye, 7f, listOf(HeroTemplates.seat), 24f, Templates.seatFar)
+            }
             val peopleBatches = if (pickingSeat) listOf(people) else people.split(eye, 9f, if (inPov) HeroTemplates.people else emptyList(), 35f, HeroTemplates.crowdFar)
             DynamicScene(model.zoneFloors(viewState), seatBatches + peopleBatches + tables)
         }
