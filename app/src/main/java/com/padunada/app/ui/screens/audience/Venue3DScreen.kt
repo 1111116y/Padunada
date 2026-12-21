@@ -579,7 +579,7 @@ private fun Venue3DContent(
                             dotColor = VibrantOrange
                         )
                     } else {
-                        val anchor = layout.sections[selectedCat.id]?.labelAnchor
+                        val anchor = layout.infoAnchor(selectedCat.id)
                         if (anchor != null) {
                             drawTooltip(
                                 projector, anchor, textMeasurer,

@@ -1128,7 +1128,8 @@ class VenueModel(
             val rect = s.floor ?: return@forEach
             if (s.kind == SectionKind.RAKED_RECT) return@forEach
             val y = if (layout.family == VenueFamily.COASTAL_BEACH_CLUB) 0.56f else 0.09f
-            if (!state.neutral) mb.flat(rect.x0, rect.z0, rect.x1, rect.z1, y, if (state.immersive) EventFloor else zoneColor(s, state))
+            // Kursi lantai membawa warna statusnya sendiri, seperti tribun.
+            if (!state.neutral && s.kind != SectionKind.SEATED_FLOOR) mb.flat(rect.x0, rect.z0, rect.x1, rect.z1, y, if (state.immersive) EventFloor else zoneColor(s, state))
             // Bingkai pembatas (barikade) di tepi zona.
             val e = 0.12f
             val steel = if (liveShow) Barricade else Palette.Steel

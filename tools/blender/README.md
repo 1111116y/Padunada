@@ -59,6 +59,10 @@ terhalang dinding; mata POV dimundurkan bila menempel panggung/pagar). Setelah a
 langkah 1–2 untuk konser itu (hapus foldernya dulu). Tes `renderedPhotosMatchTheirConcertLayouts` menjaga
 agar foto basi tidak ikut rilis.
 
+Sidik denah hanya mencakup data konser. Bila aturan di `VenueLayout.kt` diubah, sidiknya tetap sama walaupun
+posisi zona bergeser. Tes `renderedPhotosUseTheCurrentViewpoints` menangkap hal itu: konser yang gagal di tes
+ini harus dirender ulang, termasuk panorama POV-nya.
+
 ## Panorama POV suasana konser
 
 Pemandangan 360° dari kursi (`pano_<id>.webp`) dirender terpisah dengan suasana konser malam: layar LED,

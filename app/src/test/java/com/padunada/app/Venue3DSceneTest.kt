@@ -10,9 +10,11 @@ import com.padunada.app.ui.components.venue3d.SectionKind
 import com.padunada.app.ui.components.venue3d.Vec3
 import com.padunada.app.ui.components.venue3d.VenueLayout
 import com.padunada.app.ui.components.venue3d.VenueAsset
+import com.padunada.app.ui.components.venue3d.VenueCameras
 import com.padunada.app.ui.components.venue3d.VenueModel
 import com.padunada.app.ui.components.venue3d.VenuePhotos
 import kotlinx.serialization.json.Json
+import com.padunada.app.model.StageConfig
 import com.padunada.app.model.VenueFamily
 import androidx.compose.ui.geometry.Offset
 import org.junit.Assert.assertEquals
@@ -53,6 +55,80 @@ class Venue3DSceneTest {
         assertTrue(layout.seats.size > 10_000)
         assertTrue(layout.seats.any { it.closed })
         assertTrue(layout.seats.any { it.categoryId == "bts-cat1" })
+    }
+
+    /**
+     * "VVIP Seated" Westlife adalah kursi di lapangan, bukan tribun: dulu dipasang di tribun belakang
+     * panggung sehingga POV-nya memandang punggung layar.
+     */
+    @Test
+    fun fieldSeatsStandInFrontOfTheStageAndFaceIt() {
+        val westlife = concerts.first { it.id == "westlife-25-gbk" }
+        val layout = VenueLayout(westlife)
+        val stageFront = layout.stageRects.maxOf { it.z1 }
+        val section = layout.sections["wl-vvip"]!!
+        val rect = section.floor
+        assertNotNull("wl-vvip punya tapak di lapangan", rect)
+        assertTrue("mata POV di depan panggung", section.povPoint.z > stageFront)
+        assertTrue("mata POV di dalam zonanya", section.povPoint.x in rect!!.x0..rect.x1 && section.povPoint.z in rect.z0..rect.z1)
+        assertTrue("tinggi mata duduk di lantai", section.povPoint.y in 1f..1.6f)
+
+        val seats = layout.seats.filter { it.categoryId == "wl-vvip" }
+        assertTrue("zona terisi kursi", seats.size > 100)
+        seats.forEach {
+            assertTrue("kursi di depan panggung", it.pos.z > stageFront)
+            assertTrue("kursi di lantai", it.pos.y < 0.5f)
+            assertEquals("kursi menghadap panggung", 0f, it.yaw, 0.01f)
+        }
+        westlife.categories.first { it.id == "wl-vvip" }.seats.forEach { s ->
+            val eye = layout.povEye("wl-vvip", s.id)
+            assertTrue("mata ${s.id} di depan panggung", eye.z > stageFront)
+        }
+        // Kamera zona ada di belakang penonton: label zona dan label baris tidak menutupi kursi yang dipilih.
+        val picked = layout.seats.filter { it.categoryId == "wl-vvip" && it.dataSeatId != null }.map { it.pos }
+        assertTrue("kamera di belakang blok", VenueCameras.focus(layout, "wl-vvip").eye.z > rect.z1)
+        assertTrue("info zona di belakang blok", layout.infoAnchor("wl-vvip")!!.z > rect.z1)
+        assertTrue("pin zona di atas blok", section.labelAnchor.z in rect.z0..rect.z1)
+        layout.rowAnchors("wl-vvip").forEach { (row, p) -> assertEquals("label baris $row", picked.minOf { it.x }, p.x, 0.01f) }
+        // Tribun di belakang panggung kembali tertutup, dan tribun lain tetap sektor mangkuk.
+        assertTrue(layout.seats.any { it.closed && it.pos.z < layout.stageFocus.z && abs(it.pos.x) < 1f })
+        assertEquals(SectionKind.BOWL_SECTOR, layout.sections["wl-silver"]!!.kind)
+    }
+
+    /** Panggung bercatwalk: kursi lapangan memberi jalan, tidak berdiri di atas catwalk atau B-stage. */
+    @Test
+    fun fieldSeatsLeaveTheRunwayFree() {
+        val westlife = concerts.first { it.id == "westlife-25-gbk" }
+        val layout = VenueLayout(westlife.copy(stageConfig = StageConfig.CATWALK_B_STAGE))
+        val seats = layout.seats.filter { it.categoryId == "wl-vvip" }
+        assertTrue(seats.size > 100)
+        seats.forEach { s ->
+            assertTrue(layout.stageRects.none { s.pos.x in it.x0..it.x1 && s.pos.z in it.z0..it.z1 })
+            assertTrue(dist(Vec3(s.pos.x, 0f, s.pos.z), layout.bStageCenter) > layout.bStageRadius)
+        }
+    }
+
+    /**
+     * Sidik denah hanya mencakup data konser, jadi perubahan aturan di [VenueLayout] tidak membuatnya
+     * berbeda. Titik POV di meta foto harus tetap sama dengan yang dihitung aplikasi sekarang, dan mata
+     * panorama yang dipakai saat render tidak boleh berada di belakang panggung.
+     */
+    @Test
+    fun renderedPhotosUseTheCurrentViewpoints() {
+        val root = java.io.File("src/main/assets/venue_photos")
+        val json = Json { ignoreUnknownKeys = true }
+        root.listFiles { f -> f.isDirectory && !f.name.endsWith(".tmp") }.orEmpty().forEach { dir ->
+            val layout = VenueLayout(concerts.first { it.id == dir.name })
+            val meta = json.decodeFromString(VenuePhotos.Meta.serializer(), java.io.File(dir, "meta.json").readText())
+            meta.zones.forEach { z ->
+                val now = VenueCameras.pov(layout, z.id, null)
+                assertTrue("POV ${dir.name}/${z.id}: foto ${z.pov.eye}, aplikasi ${now.eye}", dist(now.eye, z.pov.eye.toVec()) < 0.05f)
+            }
+        }
+        val westlife = json.decodeFromString(VenuePhotos.Meta.serializer(), java.io.File(root, "westlife-25-gbk/meta.json").readText())
+        val layout = VenueLayout(concerts.first { it.id == "westlife-25-gbk" })
+        val eye = westlife.zones.first { it.id == "wl-vvip" }.panoEye!!
+        assertTrue("mata panorama wl-vvip di depan panggung", eye.z > layout.stageRects.maxOf { it.z1 })
     }
 
     @Test

@@ -45,7 +45,8 @@ class SeatSlot(
     val row: Int
 )
 
-enum class SectionKind { FLOOR, RAKED_RECT, BOWL_SECTOR, TABLES }
+/** [SEATED_FLOOR]: kursi berbaris di lantai datar lapangan, di depan panggung stadion/arena. */
+enum class SectionKind { FLOOR, SEATED_FLOOR, RAKED_RECT, BOWL_SECTOR, TABLES }
 
 class ZoneSection(
     val category: TicketCategory,
@@ -164,6 +165,7 @@ class VenueLayout(val concert: Concert) {
             val raked = isRaked(cat)
             val rect = planRect(cat.zoneNormX, cat.zoneNormY, cat.zoneNormW, cat.zoneNormH)
             val section = when {
+                isFieldSeating(cat, rect) -> seatedFloorSection(cat, rect)
                 raked && isBowl -> {
                     val tierIdx = if (cat.elevationMeters >= 5f && tiers.size > 1) 1 else 0
                     val (a0, a1) = sectorAngles(rect, tiers[tierIdx])
@@ -186,9 +188,23 @@ class VenueLayout(val concert: Concert) {
             cat.unitType == TicketUnitType.SYSTEM_ASSIGNED_SEAT ||
             cat.elevationMeters >= 1.5f
 
+    /**
+     * Kursi di lapangan stadion/arena, bukan di tribun: zona rendah tepat di depan panggung yang belum
+     * melewati tengah lapangan. Sektor mangkuk dipilih dari arah zona terhadap tengah lapangan, dan arah
+     * zona seperti ini menunjuk ke panggung, jadi sebagai tribun ia jatuh di belakang panggung.
+     */
+    private fun isFieldSeating(cat: TicketCategory, rect: FloorRect): Boolean {
+        if (!isBowl || stageConfig == StageConfig.STAGE_360) return false
+        val seated = cat.unitType == TicketUnitType.SELF_SELECTED_SEAT || cat.unitType == TicketUnitType.SYSTEM_ASSIGNED_SEAT
+        return seated && cat.elevationMeters < 1.5f &&
+            stageFocus.x > rect.x0 && stageFocus.x < rect.x1 &&
+            rect.cz > stageRects[0].z1 && rect.cz < 0f
+    }
+
     // ---------- Zona lantai ----------
     private fun floorSection(cat: TicketCategory, rect: FloorRect, kind: SectionKind): ZoneSection {
         val y = 0.08f
+        val eyeHeight = if (kind == SectionKind.SEATED_FLOOR) 1.25f else 1.65f
         val center = Vec3(rect.cx, y, rect.cz)
         val away = center + (center - Vec3(stageFocus.x, y, stageFocus.z)).normalized() * 10f
         // Zona cincin yang mengelilingi panggung 360°: pusat zona = pusat panggung, jadi POV ditaruh di
@@ -197,7 +213,7 @@ class VenueLayout(val concert: Concert) {
             abs(rect.cx - stageFocus.x) < 3f && abs(rect.cz - stageFocus.z) < 3f
         val pov = if (ringsStage) {
             val ringMid = (stageRadius360 + rect.depth / 2f) / 2f
-            Vec3(stageFocus.x, y + 1.65f, stageFocus.z + max(stageRadius360 + 2f, ringMid))
+            Vec3(stageFocus.x, y + eyeHeight, stageFocus.z + max(stageRadius360 + 2f, ringMid))
         } else {
             // Bagian zona yang tertutup panggung (zona menempel/bertumpuk panggung) tidak bisa ditempati:
             // POV diambil dari tengah bagian zona yang bebas.
@@ -205,7 +221,7 @@ class VenueLayout(val concert: Concert) {
             stageRects.forEach { st ->
                 if (st.x0 < rect.x1 && st.x1 > rect.x0 && st.z1 > z0 && st.z1 < rect.z1) z0 = max(z0, st.z1 + 0.6f)
             }
-            val p = Vec3(rect.cx, y + 1.65f, (z0 + rect.z1) / 2f)
+            val p = Vec3(rect.cx, y + eyeHeight, (z0 + rect.z1) / 2f)
             besideRunway(rect, p) ?: p
         }
         return ZoneSection(
@@ -221,6 +237,31 @@ class VenueLayout(val concert: Concert) {
             focusDistance = max(14f, max(rect.width, rect.depth) * 1.25f),
             povPoint = pov
         )
+    }
+
+    /** Kursi berbaris di lantai datar, semua menghadap panggung; baris 0 paling dekat panggung. */
+    private fun seatedFloorSection(cat: TicketCategory, rect: FloorRect): ZoneSection {
+        val rows = floor(rect.depth / ROW_DEPTH).toInt().coerceAtLeast(max(1, cat.seats.map { it.row }.distinct().size))
+        val perRow = floor(rect.width / SEAT_SPACING).toInt().coerceAtLeast(1)
+        val yaw = yawFacing(Vec3(0f, 0f, -1f))
+        for (r in 0 until rows) {
+            for (i in 0 until perRow) {
+                if (perRow > 16 && i % 15 == 14) continue // lorong
+                val p = rakePoint(rect, alongZ = true, sign = 1f, rake = (r + 0.45f) / rows, lateral = (i + 0.5f) / perRow, y = 0.09f)
+                if (!onStage(p)) seats += SeatSlot(p, yaw, cat.id, null, closed = false, tier = 0, row = r)
+            }
+        }
+        return floorSection(cat, rect, SectionKind.SEATED_FLOOR)
+    }
+
+    /** Titik lantai yang tertutup panggung, catwalk, atau B-stage (termasuk jarak aman di sekelilingnya). */
+    private fun onStage(p: Vec3): Boolean {
+        val margin = 1.5f
+        if (stageRects.any { p.x > it.x0 - margin && p.x < it.x1 + margin && p.z > it.z0 - margin && p.z < it.z1 + margin }) return true
+        if (stageConfig != StageConfig.CATWALK_B_STAGE) return false
+        val dx = p.x - bStageCenter.x
+        val dz = p.z - bStageCenter.z
+        return dx * dx + dz * dz < (bStageRadius + margin) * (bStageRadius + margin)
     }
 
     /**
@@ -446,12 +487,23 @@ class VenueLayout(val concert: Concert) {
     /** Posisi dunia sebuah kursi data (untuk label). */
     fun seatPosition(seatId: String): Vec3? = dataSeatIndex[seatId]?.let { seats[it].pos }
 
-    /** Label baris: posisi ujung kiri tiap baris kursi data. */
+    /**
+     * Titik gelembung info zona saat memilih kursi. Kursi lantai dilihat dari belakang penonton, jadi
+     * gelembungnya di belakang blok agar baris depan tidak tertutup.
+     */
+    fun infoAnchor(categoryId: String): Vec3? = sections[categoryId]?.let { s ->
+        if (s.kind == SectionKind.SEATED_FLOOR && s.floor != null) Vec3(s.floor.cx, s.topHeight, s.floor.z1 + 2f) else s.labelAnchor
+    }
+
+    /** Label baris: posisi ujung kiri tiap baris kursi data, dilihat dari kamera zonanya. */
     fun rowAnchors(categoryId: String): List<Pair<String, Vec3>> {
         val cat = concert.categories.find { it.id == categoryId } ?: return emptyList()
+        // Tribun dilihat dari arah panggung; kursi lantai dari belakang penonton, jadi urutan nomornya terbalik.
+        val fromBehind = sections[categoryId]?.kind == SectionKind.SEATED_FLOOR
         return cat.seats.map { it.row }.distinct().mapNotNull { row ->
-            val first = cat.seats.filter { it.row == row }.minByOrNull { it.number } ?: return@mapNotNull null
-            seatPosition(first.id)?.let { row to it + Vec3(0f, 1.0f, 0f) }
+            val inRow = cat.seats.filter { it.row == row }
+            val end = (if (fromBehind) inRow.maxByOrNull { it.number } else inRow.minByOrNull { it.number }) ?: return@mapNotNull null
+            seatPosition(end.id)?.let { row to it + Vec3(0f, 1.0f, 0f) }
         }
     }
 
