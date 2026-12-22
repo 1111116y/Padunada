@@ -25,8 +25,9 @@ class CoverPhoto(
 
 object CoverPhotos {
     /**
-     * Fotonya harus memuat formasi yang sekarang. ENHYPEN dan D'MASIV sengaja belum ada: foto bebas ENHYPEN masih
-     * bertujuh, dan gambar D'MASIV di Commons adalah sampul album label, jadi lisensi bebasnya diragukan.
+     * Fotonya harus memuat formasi yang sekarang. Yang sengaja belum ada: N.Flying (foto bebasnya formasi lama),
+     * D'MASIV dan Prambanan Jazz (gambar di Commons milik label/promotor, lisensi bebasnya diragukan), dan
+     * Nancy Ajram (foto bebasnya memuat anak-anak penggemar).
      */
     private val byArtist = mapOf(
         "sheila-on-7" to CoverPhoto(
@@ -75,6 +76,15 @@ object CoverPhotos {
             year = 2011,
             changes = "dipotong, diperbesar, dan latar putihnya diperlebar"
         ),
+        "enhypen" to CoverPhoto(
+            image = R.drawable.cover_enhypen,
+            subject = "ENHYPEN di Bandara Incheon",
+            author = "K-POPIT",
+            license = "CC BY 4.0",
+            licenseUrl = "https://creativecommons.org/licenses/by/4.0",
+            sourceUrl = "https://commons.wikimedia.org/wiki/File:Enhypen,_June_2026.jpg",
+            year = 2026
+        ),
         "iu" to CoverPhoto(
             image = R.drawable.cover_iu,
             subject = "IU di konser The Golden Hour, Seoul",
@@ -104,8 +114,80 @@ object CoverPhotos {
         )
     )
 
-    val all: Collection<CoverPhoto> get() = byArtist.values
+    /** Penampil utama, dicocokkan dengan nama pertama di daftar penampil (huruf kecil). */
+    private val byHeadliner = mapOf(
+        "perunggu" to CoverPhoto(
+            image = R.drawable.cover_perunggu,
+            subject = "Perunggu di Synchronize Fest, Jakarta",
+            author = "David Wadie Fisher-Freberg",
+            license = "CC BY-SA 4.0",
+            licenseUrl = "https://creativecommons.org/licenses/by-sa/4.0",
+            sourceUrl = "https://commons.wikimedia.org/wiki/File:Perunggu_at_Synchronize_Fest,_October_2025.jpg",
+            year = 2025
+        ),
+        "nct wish" to CoverPhoto(
+            image = R.drawable.cover_nct_wish,
+            subject = "NCT WISH di mini fan meeting, Seoul",
+            author = "아이도루러브 (blog.naver.com/idollove89)",
+            license = "CC BY 3.0",
+            licenseUrl = "https://creativecommons.org/licenses/by/3.0",
+            sourceUrl = "https://commons.wikimedia.org/wiki/File:NCTWish-240316.jpg",
+            year = 2024
+        ),
+        "the script" to CoverPhoto(
+            image = R.drawable.cover_the_script,
+            subject = "The Script di Sydney",
+            author = "Avatar5991",
+            license = "CC BY-SA 4.0",
+            licenseUrl = "https://creativecommons.org/licenses/by-sa/4.0",
+            sourceUrl = "https://commons.wikimedia.org/wiki/File:The_Script_in_Sydney_2025.jpg",
+            year = 2025
+        ),
+        "m2m" to CoverPhoto(
+            image = R.drawable.cover_m2m,
+            subject = "Kolase M2M: Marion Raven 2007 dan Marit Larsen",
+            author = "Martijn van de Streek (Marit Larsen) dan Maxker89 (Marion Raven)",
+            license = "CC BY-SA 2.0",
+            licenseUrl = "https://creativecommons.org/licenses/by-sa/2.0",
+            sourceUrl = "https://commons.wikimedia.org/wiki/File:Marit_Larsen_and_Marion_Raven.jpg",
+            year = 2009
+        ),
+        "sienna spiro" to CoverPhoto(
+            image = R.drawable.cover_sienna_spiro,
+            subject = "Sienna Spiro di Bergenfest",
+            author = "Løken",
+            license = "CC BY-SA 4.0",
+            licenseUrl = "https://creativecommons.org/licenses/by-sa/4.0",
+            sourceUrl = "https://commons.wikimedia.org/wiki/File:Sienna_Spiro_6.jpg",
+            year = 2026
+        ),
+        "olivia dean" to CoverPhoto(
+            image = R.drawable.cover_olivia_dean,
+            subject = "Olivia Dean di BST Hyde Park, London",
+            author = "Raph_PH",
+            license = "CC BY 4.0",
+            licenseUrl = "https://creativecommons.org/licenses/by/4.0",
+            sourceUrl = "https://commons.wikimedia.org/wiki/File:Olivia_Dean_-_Sabrina_Carpenter_at_BST_Hyde_Park_-_20250706_-_107.jpg",
+            year = 2025
+        ),
+        "carl cox" to CoverPhoto(
+            image = R.drawable.cover_carl_cox,
+            subject = "Carl Cox di Amsterdam Dance Event",
+            author = "Sergey Kozak",
+            license = "CC BY 2.0",
+            licenseUrl = "https://creativecommons.org/licenses/by/2.0",
+            sourceUrl = "https://commons.wikimedia.org/wiki/File:Carl_Cox_@_ADE_2012.jpg",
+            year = 2012
+        )
+    )
 
-    /** Foto untuk konser satu artis; festival dan artis tanpa foto bebas memakai ilustrasi venue (null). */
-    fun of(concert: Concert): CoverPhoto? = concert.artistIds.singleOrNull()?.let(byArtist::get)
+    val all: Collection<CoverPhoto> get() = byArtist.values + byHeadliner.values
+
+    /**
+     * Foto artis untuk konser satu band, atau foto penampil utamanya. Bila belum ada foto bebas, hasilnya null dan
+     * yang tampil adalah ilustrasi venue.
+     */
+    fun of(concert: Concert): CoverPhoto? =
+        concert.artistIds.singleOrNull()?.let(byArtist::get)
+            ?: byHeadliner[concert.artistNamesDisplay.substringBefore(",").trim().lowercase()]
 }

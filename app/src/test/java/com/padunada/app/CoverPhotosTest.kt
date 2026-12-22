@@ -32,15 +32,38 @@ class CoverPhotosTest {
 
     @Test
     fun eachCoverBelongsToItsOwnConcert() {
-        val covers = PadunadaSeedData.concerts.mapNotNull { c -> CoverPhotos.of(c)?.let { c.artistIds.single() to it } }.toMap()
+        val covers = PadunadaSeedData.concerts.filter { it.artistIds.size == 1 }
+            .mapNotNull { c -> CoverPhotos.of(c)?.let { c.artistIds.single() to it } }.toMap()
         assertEquals(
-            setOf("sheila-on-7", "boynextdoor", "5sos", "bts", "bigbang", "iu", "westlife", "maroon-5"),
+            setOf("sheila-on-7", "boynextdoor", "5sos", "bts", "bigbang", "enhypen", "iu", "westlife", "maroon-5"),
             covers.keys
         )
-        assertEquals(covers.size, covers.values.map { it.image }.toSet().size)
-        assertEquals(covers.size, CoverPhotos.all.size)
         val names = PadunadaSeedData.bands.associate { it.id to it.name }
         covers.forEach { (id, p) -> assertTrue("$id: ${p.subject}", names.getValue(id).lowercase() in p.subject.lowercase()) }
+    }
+
+    @Test
+    fun otherConcertsShowTheirHeadliner() {
+        val covers = PadunadaSeedData.concerts.filter { it.artistIds.size != 1 }
+            .mapNotNull { c -> CoverPhotos.of(c)?.let { c to it } }
+        assertEquals(
+            setOf(
+                "nct-wish-face-our-wish", "the-script-jkt-2027", "m2m-two-tour-jkt",
+                "sienna-spiro-jkt", "lalala-fest-2027", "savaya-nye-bali", "ruang-berpesta-sleman"
+            ),
+            covers.map { it.first.id }.toSet()
+        )
+        covers.forEach { (c, p) ->
+            val headliner = c.artistNamesDisplay.substringBefore(",").trim()
+            assertTrue("${c.id}: ${p.subject}", headliner in p.subject)
+        }
+    }
+
+    @Test
+    fun everyPhotoIsUsedAndNoneIsShared() {
+        val shown = PadunadaSeedData.concerts.mapNotNull { CoverPhotos.of(it)?.image }.toSet()
+        assertEquals(CoverPhotos.all.size, CoverPhotos.all.map { it.image }.toSet().size)
+        assertEquals(CoverPhotos.all.map { it.image }.toSet(), shown)
     }
 
     @Test
