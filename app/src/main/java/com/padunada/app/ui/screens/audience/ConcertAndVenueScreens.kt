@@ -54,6 +54,7 @@ import com.padunada.app.ui.components.EditorialStatusBadge
 import com.padunada.app.ui.components.PadunadaTopBar
 import com.padunada.app.ui.components.SemanticTagBadge
 import com.padunada.app.ui.components.SpatialFloorPlanCanvas
+import com.padunada.app.ui.components.CoverPhotos
 import com.padunada.app.ui.components.StageIllustrationBanner
 import com.padunada.app.ui.components.TicketAvailabilityBadge
 import com.padunada.app.ui.components.formatRupiah
@@ -131,6 +132,7 @@ fun ConcertDetailScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column {
+                        val cover = CoverPhotos.of(concert)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -139,10 +141,13 @@ fun ConcertDetailScreen(
                             StageIllustrationBanner(
                                 stageConfig = concert.stageConfig,
                                 venueFamily = concert.venueFamily,
-                                modifier = Modifier.fillMaxSize()
+                                modifier = Modifier.fillMaxSize(),
+                                photo = cover
                             )
+                            // Pada foto, wajah ada di bagian atas; lencananya turun ke bawah.
                             Row(
                                 modifier = Modifier
+                                    .align(if (cover != null) Alignment.BottomCenter else Alignment.TopCenter)
                                     .fillMaxWidth()
                                     .padding(12.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween
