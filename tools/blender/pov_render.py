@@ -1075,6 +1075,8 @@ def build(meta, args, theme):
     P = tri[:, :, :3]
     seats_raw = pr.read_f32(os.path.join(d, "seat_inst.f32"))
     SCENE["seats"] = seats_raw.reshape(-1, 8)
+    zones = json.load(open(os.path.join(args.photos, meta["concertId"], "meta.json"), encoding="utf-8"))["zones"]
+    SCENE["views"] = [(z["panoEye"]["x"], z["panoEye"]["z"], z["pov"]["target"]["x"], z["pov"]["target"]["z"]) for z in zones]
     screens = find_screens(tri)
     h, lips = lip_height(tri, screens)
     on_stage = stage_blocker(tri, h)
@@ -1278,7 +1280,14 @@ def crowd(ppl, rng, path, inst):
     names = [n for n in PELUANG if n in lib]
     w = np.array([PELUANG[n] for n in names])
     pick = rng.choice(len(names), len(ppl), p=w / w.sum())
-    # Barisan tepat di depan kamera tidak semuanya mengangkat tangan: ditukar saat render per zona (lihat main).
+    # Orang di antara kamera dan panggung berpose tenang, supaya tangan terangkat tidak menutupi layar.
+    calm = [names.index(n) for n in ("p1", "p3", "p4", "p6", "w2", "w3", "w6", "w7") if n in names]
+    for ex, ez, tx, tz in SCENE["views"]:
+        dx, dz = ppl[:, 0] - ex, ppl[:, 2] - ez
+        d = np.hypot(dx, dz)
+        front = (dx * (tx - ex) + dz * (tz - ez)) / np.maximum(d * math.hypot(tx - ex, tz - ez), 1e-6)
+        block = (d < 7.0) & (front > math.cos(math.radians(38))) & ~np.isin(pick, calm)
+        pick[block] = rng.choice(calm, int(block.sum()))
     for i, n in enumerate(names):
         sel = ppl[pick == i].copy()
         if not len(sel):
@@ -1608,6 +1617,9 @@ def main():
         theme[k + "_lin"] = hexlin(theme[k])
         theme[k + "_srgb"] = tuple(int(theme[k][i:i + 2], 16) / 255 for i in (1, 3, 5))
     os.makedirs(os.path.join(a.out, cid), exist_ok=True)
+    if a.skip_existing and all(os.path.exists(os.path.join(a.out, cid, f"pano_{z['id']}.{a.format}")) for z in photo["zones"]):
+        print(f"FINISHED {cid}: sudah lengkap")
+        return
     sc = setup(a)
     look = build(meta, a, theme)
     only = {z for z in a.zones.split(",") if z}
