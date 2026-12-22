@@ -7,6 +7,10 @@ import com.padunada.app.ui.components.venue3d.CameraPose
 import com.padunada.app.ui.components.venue3d.MeshBuilder
 import com.padunada.app.ui.components.venue3d.Projector
 import com.padunada.app.ui.components.venue3d.SectionKind
+import com.padunada.app.ui.components.venue3d.InstanceBatch
+import com.padunada.app.ui.components.venue3d.PeopleAsset
+import com.padunada.app.ui.components.venue3d.Rgb
+import com.padunada.app.ui.components.venue3d.Templates
 import com.padunada.app.ui.components.venue3d.Vec3
 import com.padunada.app.ui.components.venue3d.VenueLayout
 import com.padunada.app.ui.components.venue3d.VenueAsset
@@ -192,6 +196,67 @@ class Venue3DSceneTest {
     }
 
     private fun dist(a: Vec3, b: Vec3) = (a - b).length()
+
+    /** Penonton nyata mode 3D: ukuran badan wajar, berdiri di lantai, dan tiap tingkat rincian makin ringan. */
+    @Test
+    fun peopleAssetIsReadableAndStandsOnTheFloor() {
+        val people = java.io.File("src/main/assets/venues/people.pvp").inputStream().use { PeopleAsset.decode(it) }
+        assertTrue("jumlah orang ${people.size}", people.size >= 10)
+        val s = MeshBuilder.STRIDE
+        people.forEachIndexed { i, who ->
+            val levels = listOf(who.near, who.mid, who.far)
+            assertTrue("orang $i: makin jauh makin ringan", levels.zipWithNext().all { (a, b) -> a.size > b.size })
+            levels.forEach { mesh ->
+                assertEquals(0, mesh.size % (3 * s))
+                val y = mesh.indices.step(s).map { mesh[it + 1] }
+                assertTrue("orang $i: tinggi ${y.max()}", y.max() in 1.5f..2.2f)
+                assertTrue("orang $i: telapak ${y.min()}", y.min() > -0.02f)
+                assertTrue("orang $i: lebar badan", mesh.indices.step(s).all { abs(mesh[it]) < 0.9f && abs(mesh[it + 2]) < 0.9f })
+                assertTrue("orang $i: bagian yang diwarnai per orang", mesh.indices.step(s).any { mesh[it + 6] == mesh[it + 7] && mesh[it + 7] == mesh[it + 8] && mesh[it + 6] > 0.5f })
+            }
+        }
+        // Setiap penonton tetap ada tepat sekali, dan yang di dekat kamera memakai model rinci.
+        val crowd = InstanceBatch(Templates.person)
+        repeat(60) { crowd.add(Vec3(0f, 0.08f, -it.toFloat()), 0f, Rgb(0.2f, 0.2f, 0.2f), 1f) }
+        val batches = crowd.asPeople(people, Vec3(0f, 1.6f, 0f), near = 6f, mid = 17f)
+        assertEquals(60, batches.sumOf { it.count })
+        val near = people.map { it.near }.toSet()
+        assertEquals(6, batches.filter { b -> near.any { it === b.template } }.sumOf { it.count })
+    }
+
+    /** Penonton mode 3D tidak saling menembus, dan tidak berdiri di dalam panggung, catwalk, atau B-stage. */
+    @Test
+    fun spectatorsKeepTheirDistanceAndStayOffTheStage() {
+        concerts.filter { it.hasFloorPlan && it.categories.isNotEmpty() }.forEach { concert ->
+            val layout = VenueLayout(concert)
+            val o = InstanceBatch.STRIDE
+            val data = VenueModel(layout, liveShow = true).crowd().first.toArray()
+            val people = (data.indices step o).filter { data[it + 7] != InstanceBatch.PERFORMER_SCALE }.map { Vec3(data[it], data[it + 1], data[it + 2]) }
+            assertTrue("${concert.id}: penonton di panggung", people.none { layout.onStage(it, 0.3f) })
+            val sorted = people.sortedBy { it.x }
+            sorted.forEachIndexed { i, p ->
+                var k = i + 1
+                while (k < sorted.size && sorted[k].x - p.x < 0.5f) {
+                    assertTrue("${concert.id}: dua orang bertumpuk di $p", dist(p, sorted[k]) >= 0.5f)
+                    k++
+                }
+            }
+        }
+    }
+
+    /** Gambar layar LED mode 3D memuat sidik judul konser; judul contoh yang berubah harus dibuatkan gambar baru. */
+    @Test
+    fun ledImagesMatchTheConcertTitles() {
+        val led = java.io.File("src/main/assets/led")
+        java.io.File("src/main/assets/venue_photos").listFiles { f -> f.isDirectory && !f.name.endsWith(".tmp") }.orEmpty().forEach { dir ->
+            val title = concerts.first { it.id == dir.name }.title
+            val crc = java.util.zip.CRC32().apply { update(title.toByteArray()) }.value
+            for (kind in listOf("main", "side", "ribbon")) {
+                val f = java.io.File(led, "${dir.name}_%08x_$kind.webp".format(crc))
+                assertTrue("${f.name} belum dibuat: python tools/blender/pov_art.py --app", f.exists())
+            }
+        }
+    }
 
     @Test
     fun blenderAssetsExistForEveryFamilyAndMatchTheLayout() {

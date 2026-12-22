@@ -22,11 +22,12 @@ import time
 import bmesh
 import bpy
 import numpy as np
-from mathutils import Matrix, Vector
+from mathutils import Euler, Matrix, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import photo_render as pr  # noqa: E402
+from pov_people import _bump, _math, _nodes, _noise, _scaled  # noqa: E402
 
 MATTE, ROUGH, GRASS, GLOSSY, GLASS, WATER, FOLIAGE = range(7)
 MIST_FAR = 400.0
@@ -39,8 +40,8 @@ LOOK = {
     "THEATER_AUDITORIUM": dict(L=60, amb=(0.085, 0.056, 0.054), glow=0.55, house=1.0, exp=0.45, side=False),
     "BALLROOM_HOTEL": dict(L=60, amb=(0.105, 0.075, 0.064), glow=0.5, house=1.0, exp=0.35, side=False),
     "CLUB_INTIMATE": dict(L=36, amb=(0.085, 0.052, 0.085), glow=0.45, house=1.0, exp=0.45, side=False),
-    "OPEN_FIELD": dict(L=190, amb=(0.060, 0.055, 0.080), glow=1.3, house=1.0, exp=0.45, side=True),
-    "MULTI_STAGE": dict(L=210, amb=(0.060, 0.055, 0.080), glow=1.3, house=1.0, exp=0.45, side=True),
+    "OPEN_FIELD": dict(L=190, amb=(0.060, 0.055, 0.080), glow=1.3, house=1.0, exp=0.65, side=True),
+    "MULTI_STAGE": dict(L=210, amb=(0.060, 0.055, 0.080), glow=1.3, house=1.0, exp=0.65, side=True),
     "AMPHITHEATER_SLOPE": dict(L=130, amb=(0.055, 0.056, 0.075), glow=0.9, house=1.0, exp=0.5, side=False),
     "COASTAL_BEACH_CLUB": dict(L=150, amb=(0.065, 0.052, 0.075), glow=0.8, house=1.0, exp=0.45, side=False),
 }
@@ -182,6 +183,9 @@ def seat_template():
     looks = {0: ((1, 1, 1), ROUGH, 0, 1), 1: ((0.55, 0.55, 0.56), MATTE, 0, 1), 2: ((0.055, 0.057, 0.062), MATTE, 0, 0),
              3: ((0.075, 0.07, 0.07), GLOSSY, 0, 0), 4: ((0.78, 0.76, 0.70), MATTE, 0, 0)}
     corner_attrs(me, lambda p: looks[int(st[p.index])])
+    for m in seat_materials():
+        me.materials.append(m)
+    me.polygons.foreach_set("material_index", st)
     o = bpy.data.objects.new("seat_tpl", me)
     bpy.context.scene.collection.objects.link(o)
     return o
@@ -365,6 +369,154 @@ def human_template(name, pose, long_hair=False, dark=False, seed=0):
 
 
 # ------------------------------------------------------------------ material
+def _axis(nt, k):
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(tc.outputs["Object"], sep.inputs[0])
+    return sep.outputs["XYZ"[k]]
+
+
+def _ramp(nt, v, a, b, lo=0.0, hi=1.0):
+    m = nt.nodes.new("ShaderNodeMapRange")
+    m.interpolation_type = "SMOOTHSTEP"
+    m.inputs["From Min"].default_value, m.inputs["From Max"].default_value = a, b
+    m.inputs["To Min"].default_value, m.inputs["To Max"].default_value = lo, hi
+    nt.links.new(v, m.inputs["Value"])
+    return m.outputs[0]
+
+
+def seat_materials():
+    """Bantal kain berjahit, cangkang plastik, rangka besi, sandaran lengan karet, dan pelat nomor."""
+    def inst(nt):
+        a = nt.nodes.new("ShaderNodeAttribute")
+        a.attribute_name, a.attribute_type = "inst_col", "INSTANCER"
+        return a.outputs["Color"]
+
+    kain, nt, b = _nodes("kursi_kain")
+    # Jahitan vertikal dan tepi: alur sempit pada |x| = 0,15.
+    seam = _ramp(nt, _math(nt, "ABSOLUTE", _math(nt, "SUBTRACT", _math(nt, "ABSOLUTE", _axis(nt, 0), 0), 0.15), 0), 0.0, 0.0065)
+    tone = _math(nt, "MULTIPLY", _ramp(nt, _noise(nt, 55, 8), 0.25, 0.8), _ramp(nt, seam, 0.0, 1.0, 0.30, 1.0))
+    nt.links.new(_scaled(nt, inst(nt), tone, 0.60, 0.92), b.inputs["Base Color"])
+    b.inputs["Roughness"].default_value = 0.95
+    b.inputs["Specular IOR Level"].default_value = 0.22
+    b.inputs["Sheen Weight"].default_value = 0.35
+    b.inputs["Sheen Roughness"].default_value = 0.45
+    puff = _ramp(nt, _math(nt, "ABSOLUTE", _math(nt, "SUBTRACT", _math(nt, "ABSOLUTE", _axis(nt, 0), 0), 0.15), 0), 0.0, 0.03)
+    _bump(nt, b, _math(nt, "ADD", puff, _math(nt, "MULTIPLY", _noise(nt, 900, 2), 0.035)), 0.0075, 0.8)
+
+    plastik, nt, b = _nodes("kursi_plastik")
+    nt.links.new(_scaled(nt, inst(nt), _noise(nt, 9, 6), 0.30, 0.52), b.inputs["Base Color"])
+    nt.links.new(_ramp(nt, _noise(nt, 6, 8), 0.35, 0.7, 0.34, 0.62), b.inputs["Roughness"])
+    _bump(nt, b, _noise(nt, 480, 2), 0.0006, 0.4)
+
+    rangka, nt, b = _nodes("kursi_rangka")
+    nt.links.new(_scaled(nt, (0.030, 0.031, 0.035), _noise(nt, 20, 5), 0.6, 1.5), b.inputs["Base Color"])
+    b.inputs["Metallic"].default_value = 0.35
+    nt.links.new(_ramp(nt, _noise(nt, 12, 6), 0.35, 0.7, 0.36, 0.6), b.inputs["Roughness"])
+
+    lengan, nt, b = _nodes("kursi_lengan")
+    nt.links.new(_scaled(nt, (0.017, 0.017, 0.019), _noise(nt, 30, 5), 0.6, 1.6), b.inputs["Base Color"])
+    nt.links.new(_ramp(nt, _noise(nt, 16, 7), 0.35, 0.7, 0.50, 0.72), b.inputs["Roughness"])
+    b.inputs["Specular IOR Level"].default_value = 0.3
+    _bump(nt, b, _noise(nt, 350, 2), 0.0008, 0.4)
+
+    pelat, nt, b = _nodes("kursi_pelat")
+    b.inputs["Base Color"].default_value = (0.42, 0.40, 0.34, 1)
+    b.inputs["Metallic"].default_value = 0.7
+    b.inputs["Roughness"].default_value = 0.35
+    return [kain, plastik, rangka, lengan, pelat]
+
+
+def floor_material(panel):
+    """Lantai acara: panel bersambung, goresan sepatu, noda, dan kilap tidak rata yang memantulkan layar."""
+    m, nt, b = _nodes("lantai_acara")
+    col = nt.nodes.new("ShaderNodeAttribute")
+    col.attribute_name = "col"
+    x, y = _axis(nt, 0), _axis(nt, 1)
+
+    def seam(v, size):
+        f = _math(nt, "FRACT", _math(nt, "DIVIDE", v, size), 0)
+        return _ramp(nt, _math(nt, "MULTIPLY", _math(nt, "MINIMUM", f, _math(nt, "SUBTRACT", 1.0, f)), size), 0.002, 0.009)
+
+    grain = _noise(nt, 2.2, 10)
+    fine = _noise(nt, 60, 6)
+    scuff = _ramp(nt, _math(nt, "ABSOLUTE", _math(nt, "SUBTRACT", _noise(nt, 5.5, 3, stretch=(1.0, 0.35, 1.0)), 0.5), 0), 0.0, 0.010)
+    stain = _ramp(nt, _noise(nt, 1.1, 4), 0.62, 0.70)
+    tone = _math(nt, "ADD", _math(nt, "MULTIPLY", grain, 0.55), _math(nt, "MULTIPLY", fine, 0.35))
+    tone = _math(nt, "MULTIPLY", tone, _ramp(nt, scuff, 0.0, 1.0, 0.82, 1.0))
+    tone = _math(nt, "MULTIPLY", tone, _ramp(nt, stain, 0.0, 1.0, 1.0, 0.70))
+    height = _math(nt, "MULTIPLY", fine, 0.12)
+    if panel:
+        g = _math(nt, "MINIMUM", seam(x, panel[0]), seam(y, panel[1]))
+        tone = _math(nt, "MULTIPLY", tone, _ramp(nt, g, 0.0, 1.0, 0.28, 1.0))
+        height = _math(nt, "ADD", height, g)
+    nt.links.new(_scaled(nt, col.outputs["Color"], tone, 0.35, 1.75), b.inputs["Base Color"])
+    rough = _ramp(nt, _math(nt, "ADD", _math(nt, "MULTIPLY", grain, 0.7), _math(nt, "MULTIPLY", fine, 0.3)), 0.36, 0.62, 0.42, 0.74)
+    nt.links.new(_math(nt, "SUBTRACT", rough, _math(nt, "MULTIPLY", stain, 0.10)), b.inputs["Roughness"])
+    b.inputs["Specular IOR Level"].default_value = 0.5
+    # Tonjolan hanya di dekat kamera: dari jauh ia berubah menjadi riak seperti air pada pantulan layar.
+    cam = nt.nodes.new("ShaderNodeCameraData")
+    near = _ramp(nt, cam.outputs["View Distance"], 7.0, 22.0, 1.0, 0.0)
+    _bump(nt, b, height, 0.0035, 1.0)
+    bump = next(n for n in nt.nodes if n.type == "BUMP")
+    nt.links.new(_math(nt, "MULTIPLY", near, 0.55), bump.inputs["Strength"])
+    return m
+
+
+def grass_patch(eye, radius=9.0, seed=5):
+    """Helai rumput sungguhan di sekitar kamera untuk konser lapangan terbuka."""
+    rng = np.random.default_rng(seed)
+    n = 190000
+    r = radius * rng.random(n) ** 0.72                                   # lebih rapat di dekat kamera
+    a = rng.uniform(0, 2 * np.pi, n)
+    root = np.stack([eye.x + np.cos(a) * r, eye.y + np.sin(a) * r, np.full(n, eye.z - 1.65)], 1)
+    # Hanya di atas rumput: jalan setapak dan lantai panel dilewati.
+    venue = bpy.data.objects["venue"]
+    me = venue.data
+    code = np.zeros(len(me.loops), np.float32)
+    me.attributes["mat"].data.foreach_get("value", code)
+    first = np.zeros(len(me.polygons), np.int32)
+    me.polygons.foreach_get("loop_start", first)
+    on = np.zeros(n, bool)
+    for i, q in enumerate(root):
+        hit, _, _, f = venue.ray_cast(Vector((q[0], q[1], q[2] + 0.25)), Vector((0, 0, -1)), distance=0.8)
+        on[i] = hit and abs(code[first[f]] - GRASS) < 0.1
+    root = root[on]
+    n = len(root)
+    print("RUMPUT", n, "helai")
+    if not n:
+        return None
+    h = rng.uniform(0.030, 0.075, n) * (0.75 + 0.35 * np.sin(root[:, 0] * 2.1) * np.sin(root[:, 1] * 1.7))
+    lean = rng.normal(0, 0.55, (n, 2))
+    pts = np.zeros((n, 4, 3), np.float32)
+    for k in range(4):
+        t = k / 3
+        pts[:, k, 0] = root[:, 0] + lean[:, 0] * h * t * t
+        pts[:, k, 1] = root[:, 1] + lean[:, 1] * h * t * t
+        pts[:, k, 2] = root[:, 2] - 0.004 + h * t * (1 - 0.18 * t)
+    cv = bpy.data.hair_curves.new("rumput")
+    cv.add_curves([4] * n)
+    cv.attributes["position"].data.foreach_set("vector", pts.reshape(-1))
+    rad = np.tile(np.array([1.0, 0.85, 0.6, 0.15], np.float32) * 0.0016, n)
+    (cv.attributes.get("radius") or cv.attributes.new("radius", "FLOAT", "POINT")).data.foreach_set("value", rad)
+    m, nt, b = _nodes("rumput_helai")
+    nt.links.new(_scaled(nt, (0.050, 0.105, 0.022), _noise(nt, 3.0, 5), 0.35, 1.7), b.inputs["Base Color"])
+    b.inputs["Roughness"].default_value = 0.55
+    cv.materials.append(m)
+    o = bpy.data.objects.new("rumput", cv)
+    bpy.context.scene.collection.objects.link(o)
+    return o
+
+
+def screen_gain(path, base):
+    """Kuat layar LED: gambar yang rata-ratanya terang diredupkan supaya tidak silau di kamera."""
+    im = bpy.data.images.load(os.path.abspath(path), check_existing=True)
+    px = np.zeros(len(im.pixels), np.float32)
+    im.pixels.foreach_get(px)
+    mean = float((px.reshape(-1, 4)[::7, :3] ** 2.2).mean())
+    return base * max(0.45, min(1.0, (0.19 / max(mean, 1e-3)) ** 0.75))
+
+
 def image_emission(name, path, strength, repeat=False):
     """Layar LED: gambar menyala dengan kilap tipis permukaan."""
     mat = bpy.data.materials.new(name)
@@ -925,6 +1077,7 @@ def build(meta, args, theme):
     SCENE["seats"] = seats_raw.reshape(-1, 8)
     screens = find_screens(tri)
     h, lips = lip_height(tri, screens)
+    on_stage = stage_blocker(tri, h)
     drop = np.zeros(len(tri), bool)
     for s in screens:
         drop[s["ids"]] = True
@@ -1005,6 +1158,24 @@ def build(meta, args, theme):
     vm = pr.master_material("venue")
     o = pr.mesh_from_tris("venue", tri.ravel())
     o.data.materials.append(vm)
+    if fam in ("OPEN_FIELD", "MULTI_STAGE", "AMPHITHEATER_SLOPE"):
+        leaves(tri, vm)
+    panel = {"STADIUM": (1.22, 2.44), "INDOOR_ARENA": (1.22, 2.44), "HALL_CONVENTION": (3.0, 3.0), "CLUB_INTIMATE": None}
+    if fam in panel:
+        o.data.materials.append(floor_material(panel[fam]))
+        rx, rz = {"STADIUM": (66, 48), "INDOOR_ARENA": (29.5, 22.5)}.get(fam, (1e3, 1e3))
+        me = o.data
+        n = len(me.polygons)
+        c, nr = np.zeros(n * 3, np.float32), np.zeros(n * 3, np.float32)
+        me.polygons.foreach_get("center", c)
+        me.polygons.foreach_get("normal", nr)
+        c, nr = c.reshape(-1, 3), nr.reshape(-1, 3)
+        f = (np.abs(nr[:, 2]) > 0.9) & (c[:, 2] < 0.16) & (np.abs(c[:, 0]) < rx) & (np.abs(c[:, 1]) < rz)
+        if "interior" in meta:
+            it = meta["interior"]
+            f &= (c[:, 0] > it["x0"]) & (c[:, 0] < it["x1"]) & (-c[:, 1] > it["z0"]) & (-c[:, 1] < it["z1"])
+        me.polygons.foreach_set("material_index", f.astype(np.int32))
+        print("LANTAI", int(f.sum()), "muka")
     inst = pr.master_material("instanced", instanced=True)
 
     # ---- kursi
@@ -1026,19 +1197,11 @@ def build(meta, args, theme):
     ppl = pr.read_f32(os.path.join(d, "person_inst.f32")).reshape(-1, 8)
     rng = np.random.default_rng(11)
     if len(ppl):
-        ppl = densify(ppl, rng, 2.6 if len(ppl) < 500 else 1.9)
-        lum = rng.uniform(0.25, 0.62, (len(ppl), 1))
-        ppl[:, 4:7] = ppl[:, 4:7] * lum
-        kinds = [("down", 0.30, False), ("one_up", 0.16, False), ("both_up", 0.12, True), ("phone", 0.10, True), ("clap", 0.14, False), ("down", 0.18, True)]
-        pick = rng.choice(len(kinds), len(ppl), p=[k[1] for k in kinds])
-        for i, (pose, _, lh) in enumerate(kinds):
-            sel = ppl[pick == i]
-            if len(sel):
-                pr.instancer("person", human_template(f"person_{i}", pose, lh, seed=i + 1), sel.ravel(), inst)
+        ppl = ppl[~on_stage(ppl[:, 0], ppl[:, 2])]
+        ppl = densify(ppl, rng, 2.6 if len(ppl) < 500 else 1.9, on_stage)
+        crowd(ppl, rng, args.people, inst)
     # ---- musisi di panggung (siluet gelap, menghadap penonton)
-    for i, (x, y, z, pose) in enumerate(people):
-        row = np.array([[x, y, z, math.pi, 0.1, 0.1, 0.12, 1.06]], np.float32)
-        pr.instancer("artist", human_template(f"artist_{i}", pose, i % 2 == 0, dark=True, seed=40 + i), row.ravel(), inst)
+    band(people, args.people, inst)
 
     # ---- ruang & lampu
     if "interior" in meta:
@@ -1076,9 +1239,9 @@ def build(meta, args, theme):
         add_light(kind, loc, tgt, power, color, size)
     kit.build("rig", vm)
     if quads["main"]:
-        quad_object("led_main", [q for q, _ in quads["main"]], [u for _, uv in quads["main"] for u in uv], image_emission("led_main", art("main"), 3.3, repeat=round_))
+        quad_object("led_main", [q for q, _ in quads["main"]], [u for _, uv in quads["main"] for u in uv], image_emission("led_main", art("main"), screen_gain(art("main"), 3.3), repeat=round_))
     if quads["side"]:
-        quad_object("led_side", [q for q, _ in quads["side"]], [u for _, uv in quads["side"] for u in uv], image_emission("led_side", art("side"), 2.9))
+        quad_object("led_side", [q for q, _ in quads["side"]], [u for _, uv in quads["side"] for u in uv], image_emission("led_side", art("side"), screen_gain(art("side"), 2.9)))
     SCENE["beams"] = beams
     SCENE["beam_mat"] = beam_material()
     night_world(fam)
@@ -1086,10 +1249,166 @@ def build(meta, args, theme):
     return look
 
 
-def densify(ppl, rng, factor):
+ORANG_LIB = {}
+# Warna atasan (sRGB) dan peluangnya: penonton konser banyak memakai hitam.
+KAUS = [((0.055, 0.055, 0.062), 0.34), ((0.15, 0.15, 0.16), 0.10), ((0.80, 0.78, 0.74), 0.10), ((0.42, 0.42, 0.43), 0.08), ((0.10, 0.16, 0.27), 0.10),
+        ((0.33, 0.09, 0.11), 0.07), ((0.23, 0.26, 0.17), 0.06), ((0.62, 0.52, 0.38), 0.05), ((0.55, 0.36, 0.13), 0.03), ((0.20, 0.33, 0.36), 0.04), ((0.58, 0.40, 0.42), 0.03)]
+TUNIK = [((0.07, 0.07, 0.08), 0.28), ((0.55, 0.46, 0.38), 0.18), ((0.30, 0.22, 0.28), 0.14), ((0.27, 0.30, 0.24), 0.12), ((0.18, 0.23, 0.33), 0.14), ((0.66, 0.60, 0.54), 0.14)]
+# Peluang tiap orang di kerumunan (tangan terangkat tidak terlalu banyak supaya panggung tetap terlihat).
+PELUANG = {"p1": 0.14, "p2": 0.05, "p3": 0.08, "p4": 0.10, "p5": 0.04, "p6": 0.10, "w1": 0.05, "w2": 0.07, "w3": 0.09, "w4": 0.04, "w5": 0.06, "w6": 0.11, "w7": 0.07}
+
+
+def person_library(path):
+    """Orang berpakaian dari pov_people.py: nama -> (mesh, rambut)."""
+    if not ORANG_LIB:
+        if not os.path.exists(path):
+            sys.exit(f"Error: {path} belum ada; buat dulu dengan pov_people.py (lihat README)")
+        with bpy.data.libraries.load(os.path.abspath(path), link=False) as (src, dst):
+            dst.objects = [o for o in src.objects if o.startswith("orang_")]
+        for o in dst.objects:
+            bpy.context.scene.collection.objects.link(o)
+            o.hide_render = True                                         # hanya cetakan; yang tampil adalah instance-nya
+            name = o.name.split("_")[1]
+            ORANG_LIB.setdefault(name, [None, None])[1 if o.name.endswith("rambut") else 0] = o
+    return ORANG_LIB
+
+
+def crowd(ppl, rng, path, inst):
+    lib = person_library(path)
+    names = [n for n in PELUANG if n in lib]
+    w = np.array([PELUANG[n] for n in names])
+    pick = rng.choice(len(names), len(ppl), p=w / w.sum())
+    # Barisan tepat di depan kamera tidak semuanya mengangkat tangan: ditukar saat render per zona (lihat main).
+    for i, n in enumerate(names):
+        sel = ppl[pick == i].copy()
+        if not len(sel):
+            continue
+        pal = TUNIK if n in ("w2", "w3", "w7") else KAUS
+        q = np.array([k for _, k in pal])
+        c = np.array([k for k, _ in pal])[rng.choice(len(pal), len(sel), p=q / q.sum())]
+        sel[:, 4:7] = np.clip(c * rng.uniform(0.85, 1.15, (len(sel), 1)), 0, 1)
+        sel[:, 7] = rng.normal(1.01 if n[0] == "p" else 0.975, 0.028, len(sel)).clip(0.92, 1.08)
+        sel[:, 3] += rng.normal(0, 0.10, len(sel))
+        body, hair = lib[n]
+        pr.instancer("person", body, sel.ravel(), inst)
+        HAIR.append((hair, sel))
+
+
+HAIR = []                                                                # (objek rambut, baris instance) untuk near_hair()
+
+
+def near_hair(eye, radius=24.0, clear=0.9):
+    """Pasang helai rambut pada orang di sekitar kamera; yang lebih jauh cukup kulit kepala gelap."""
+    out = []
+    for hair, rows in HAIR:
+        hair.hide_render = True
+        for x, y, z, yaw, _, _, _, k in rows:
+            loc = Vector((x, -z, y))
+            d = math.hypot(loc.x - eye.x, loc.y - eye.y)
+            if d > radius or d < clear and abs(loc.z - eye.z) < 2.5:
+                continue
+            o = bpy.data.objects.new("rambut_dekat", hair.data)
+            o.matrix_world = Matrix.LocRotScale(loc, Euler((0, 0, yaw)), Vector((k, k, k)))
+            bpy.context.scene.collection.objects.link(o)
+            out.append(o)
+    return out
+
+def band(people, path, inst):
+    lib = person_library(path) if people else {}
+    for i, (x, y, z, pose) in enumerate(people):
+        row = np.array([[x, y, z, math.pi, 0.10, 0.10, 0.12, 1.05]], np.float32)
+        body, hair = lib[{"guitar": "p6", "both_up": "p5", "one_up": "p2"}.get(pose, "p1" if i % 2 else "p3")]
+        pr.instancer("artist", body.copy(), row.ravel(), inst)
+        HAIR.append((hair, row))
+
+
+APART = 0.54                                                             # jarak minimal antarorang (m): bahu tidak saling menembus
+
+
+def spread(ppl):
+    """Buang orang yang berdiri menembus orang lain (posisi dari aplikasi acak dan bisa bertumpuk)."""
+    cell, keep = {}, []
+    for i, p in enumerate(ppl):
+        k = (int(math.floor(p[0] / APART)), int(math.floor(p[2] / APART)))
+        near = (q for a in (-1, 0, 1) for b in (-1, 0, 1) for q in cell.get((k[0] + a, k[1] + b), []))
+        if any((p[0] - q[0]) ** 2 + (p[2] - q[1]) ** 2 < APART ** 2 for q in near):
+            continue
+        cell.setdefault(k, []).append((p[0], p[2]))
+        keep.append(i)
+    return ppl[keep]
+
+
+def leaves(tri, mat, seed=9):
+    """Dedaunan: ribuan daun kecil di permukaan mahkota pohon, supaya pohon poligon tidak terlihat bersudut."""
+    rng = np.random.default_rng(seed)
+    f = tri[np.abs(tri[:, 0, 10] - FOLIAGE) < 0.1]
+    if not len(f):
+        return
+    p = f[:, :, :3]
+    n = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+    area = np.linalg.norm(n, axis=1) / 2
+    n = n / np.maximum(area[:, None] * 2, 1e-9)
+    c = p.mean(1)
+    d = np.hypot(c[:, 0], c[:, 2])
+    out = []
+    for lo, hi, dens, size, puff in ((0, 65, 75, 0.085, 0.20), (65, 150, 20, 0.17, 0.26)):
+        sel = np.nonzero((d >= lo) & (d < hi) & (c[:, 1] > 0.4))[0]
+        if not len(sel):
+            continue
+        k = rng.choice(sel, int(area[sel].sum() * dens), p=area[sel] / area[sel].sum())
+        u, v = rng.random(len(k)), rng.random(len(k))
+        flip = u + v > 1
+        u[flip], v[flip] = 1 - u[flip], 1 - v[flip]
+        at = p[k, 0] + (p[k, 1] - p[k, 0]) * u[:, None] + (p[k, 2] - p[k, 0]) * v[:, None]
+        at += n[k] * rng.uniform(-0.35, 1.0, (len(k), 1)) * puff + rng.normal(0, puff * 0.35, (len(k), 3))
+        a = rng.normal(0, 1, (len(k), 3))
+        a /= np.linalg.norm(a, axis=1, keepdims=True)
+        b = np.cross(a, n[k] + rng.normal(0, 0.7, (len(k), 3)))
+        b /= np.maximum(np.linalg.norm(b, axis=1, keepdims=True), 1e-6)
+        s = size * rng.uniform(0.6, 1.35, (len(k), 1))
+        q = np.stack([at - a * s, at + b * s * 0.42, at + a * s, at - b * s * 0.42], 1)
+        t = np.zeros((len(k) * 2, 3, 11), np.float32)
+        t[0::2, :, :3], t[1::2, :, :3] = q[:, [0, 1, 2]], q[:, [0, 2, 3]]
+        nn = np.cross(a, b)
+        col = f[k, 0, 6:9] * rng.uniform(0.60, 1.40, (len(k), 1)) * (1 + rng.normal(0, 0.07, (len(k), 3)))
+        for h in (0, 1):
+            t[h::2, :, 3:6], t[h::2, :, 6:9] = nn[:, None], np.clip(col, 0, 1)[:, None]
+        t[:, :, 10] = FOLIAGE
+        out.append(t)
+    if out:
+        t = np.concatenate(out)
+        o = pr.mesh_from_tris("daun", t.ravel(), smooth=False)
+        o.data.materials.append(mat)
+        print("DAUN", len(t) // 2)
+
+
+def stage_blocker(tri, h, margin=0.35):
+    """fn(x, z) -> bool array: titik berada di atas panggung, catwalk, atau B-stage (termasuk jarak aman)."""
+    y = tri[:, :, 1]
+    t = tri[(np.ptp(y, axis=1) < 0.01) & (np.abs(y[:, 0] - h) < 0.06) & (np.abs(tri[:, 0, 10] - GLOSSY) < 0.1)][:, :, [0, 2]]
+    a, v0, v1 = t[:, 0], t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]
+    den = v0[:, 0] * v1[:, 1] - v1[:, 0] * v0[:, 1]
+    ok = np.abs(den) > 1e-6
+    a, v0, v1, den = a[ok], v0[ok], v1[ok], den[ok]
+    ring = [(0.0, 0.0)] + [(math.cos(k * math.pi / 4) * margin, math.sin(k * math.pi / 4) * margin) for k in range(8)]
+
+    def blocked(x, z):
+        hit = np.zeros(np.shape(x), bool)
+        for dx, dz in ring:
+            wx, wz = np.asarray(x)[..., None] + dx - a[:, 0], np.asarray(z)[..., None] + dz - a[:, 1]
+            u = (wx * v1[:, 1] - v1[:, 0] * wz) / den
+            v = (v0[:, 0] * wz - wx * v0[:, 1]) / den
+            hit = hit | ((u >= 0) & (v >= 0) & (u + v <= 1)).any(-1)
+        return hit
+    return blocked
+
+
+def densify(ppl, rng, factor, blocked):
     """Rapatkan penonton: tambah orang di sekitar orang yang sudah ada tanpa bertumpuk dan tanpa keluar zona."""
+    count = len(ppl)
+    ppl = spread(ppl)
     cell = {}
-    size = 0.5
+    size = APART
     key = lambda x, z: (int(math.floor(x / size)), int(math.floor(z / size)))   # noqa: E731
     out = list(ppl)
     for p in ppl:
@@ -1117,18 +1436,18 @@ def densify(ppl, rng, factor):
         bx = (pts[:, 0].min(), pts[:, 0].max(), pts[:, 2].min(), pts[:, 2].max())
         for c in grp:
             boxes[c] = bx
-    want = int(len(ppl) * (factor - 1))
+    want = int(count * factor) - len(ppl)
     tries = 0
-    while want > 0 and tries < len(ppl) * 12:
+    while want > 0 and tries < count * 24:
         tries += 1
         p = ppl[rng.integers(len(ppl))]
         ang, r = rng.uniform(0, 6.283), rng.uniform(0.55, 1.5)
         x, z = p[0] + math.cos(ang) * r, p[2] + math.sin(ang) * r
         b = boxes[(int(p[0] // 4), int(p[2] // 4))]
-        if not (b[0] <= x <= b[1] and b[2] <= z <= b[3]):
+        if not (b[0] <= x <= b[1] and b[2] <= z <= b[3]) or blocked(x, z):
             continue
         k = key(x, z)
-        if any((x - q[0]) ** 2 + (z - q[1]) ** 2 < 0.2 for i in (-1, 0, 1) for j in (-1, 0, 1) for q in cell.get((k[0] + i, k[1] + j), [])):
+        if any((x - q[0]) ** 2 + (z - q[1]) ** 2 < APART ** 2 for i in (-1, 0, 1) for j in (-1, 0, 1) for q in cell.get((k[0] + i, k[1] + j), [])):
             continue
         n = p.copy()
         n[0], n[2] = x, z
@@ -1265,6 +1584,7 @@ def main():
     ap.add_argument("--photos", required=True, help="folder venue_photos aplikasi (sumber panoEye)")
     ap.add_argument("--art", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--people", default=os.path.join(HERE, "out", "people.blend"), help="pustaka penonton dari pov_people.py")
     ap.add_argument("--zones", default="")
     ap.add_argument("--scale", type=float, default=1.0)
     ap.add_argument("--samples", type=int, default=96)
@@ -1278,6 +1598,11 @@ def main():
     photo = json.load(open(os.path.join(a.photos, cid, "meta.json"), encoding="utf-8"))
     if photo["layoutHash"] != meta["layoutHash"]:
         sys.exit(f"Error: denah {cid} berubah; ekspor scene lagi")
+    # Sidik denah hanya mencakup data konser; aturan penempatan yang berubah terlihat dari titik mata POV.
+    now = {z["id"]: z["pov"]["eye"] for z in meta["zones"]}
+    for z in photo["zones"]:
+        if math.dist([now[z["id"]][k] for k in "xyz"], [z["pov"]["eye"][k] for k in "xyz"]) > 0.05:
+            sys.exit(f"Error: letak zona {z['id']} di scene dan foto berbeda; ekspor scene lagi")
     theme = json.load(open(os.path.join(HERE, "pov_themes.json"), encoding="utf-8"))[cid]
     for k in ("deep", "mid", "hot", "sun"):
         theme[k + "_lin"] = hexlin(theme[k])
@@ -1287,7 +1612,7 @@ def main():
     look = build(meta, a, theme)
     only = {z for z in a.zones.split(",") if z}
     w = int(photo["zones"][0].get("panoWidth", 4096) * a.scale)
-    w -= w % 64
+    w -= w % 512                                                         # piramida pendar di finish() membelah dua berulang
     for z in photo["zones"]:
         done = os.path.join(a.out, cid, f"pano_{z['id']}.{a.format}")
         if only and z["id"] not in only or a.skip_existing and os.path.exists(done):
@@ -1306,6 +1631,8 @@ def main():
             co.location = eye
             co.rotation_euler = flat.to_track_quat("-Z", "Y").to_euler()
             pr.clear_instances_near(eye)
+            extra = near_hair(eye)
+            grass = grass_patch(eye) if meta["family"] in ("OPEN_FIELD", "MULTI_STAGE") and e["y"] < 2.5 else None
             beam_object(SCENE["beams"], (e["x"], e["y"], e["z"]), SCENE["beam_mat"])
             ms = sc.world.mist_settings
             ms.use_mist, ms.start, ms.depth, ms.falloff = True, 0.0, MIST_FAR, "LINEAR"
@@ -1317,6 +1644,8 @@ def main():
             sc.render.filepath = exr
             t0 = time.time()
             bpy.ops.render.render(write_still=True)
+            for o in extra + ([grass] if grass else []):
+                bpy.data.objects.remove(o)
             sc.render.image_settings.media_type = "IMAGE"
             print(f"RENDERED {cid}/{z['id']} {w}x{w // 2} in {time.time() - t0:.0f}s")
         t0 = time.time()

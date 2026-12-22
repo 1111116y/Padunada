@@ -101,6 +101,7 @@ import com.padunada.app.ui.components.venue3d.Vec3
 import com.padunada.app.ui.components.venue3d.VenueLayout
 import com.padunada.app.ui.components.venue3d.VenueModel
 import com.padunada.app.ui.components.venue3d.HeroTemplates
+import com.padunada.app.ui.components.venue3d.PeopleAsset
 import com.padunada.app.ui.components.venue3d.ShowThemes
 import com.padunada.app.ui.components.venue3d.Templates
 import com.padunada.app.ui.components.venue3d.gl.DynamicScene
@@ -214,7 +215,7 @@ fun Venue3DScreen(
     // Model Blender (kota, arsitektur, tribun) diurai di latar; tampilkan layar muat sebentar.
     val family = concert.venueFamily
     val assetState by produceState<AssetLoad>(AssetLoad.Loading, family) {
-        value = AssetLoad.Ready(withContext(Dispatchers.Default) { VenueAsset.load(context, family) })
+        value = withContext(Dispatchers.Default) { AssetLoad.Ready(VenueAsset.load(context, family), PeopleAsset.load(context)) }
     }
     val ready = assetState as? AssetLoad.Ready
     if (ready == null) {
@@ -230,6 +231,7 @@ fun Venue3DScreen(
     Venue3DContent(
         concert = concert,
         asset = ready.mesh,
+        spectators = ready.people,
         initialCategoryId = curCat,
         startInPov = curPov,
         pick = pick,
@@ -247,13 +249,14 @@ private sealed interface PhotoLoad {
 
 private sealed interface AssetLoad {
     data object Loading : AssetLoad
-    class Ready(val mesh: FloatArray?) : AssetLoad
+    class Ready(val mesh: FloatArray?, val people: List<PeopleAsset.Person>?) : AssetLoad
 }
 
 @Composable
 private fun Venue3DContent(
     concert: Concert,
     asset: FloatArray?,
+    spectators: List<PeopleAsset.Person>?,
     initialCategoryId: String?,
     startInPov: Boolean,
     pick: VenuePick,
@@ -446,7 +449,7 @@ private fun Venue3DContent(
         val show = withContext(Dispatchers.Default) {
             val theme = ShowThemes.of(concert.id)
             val (title, subtitle) = ShowThemes.screenText(concert.title)
-            val art = LedArt(context, theme, title, subtitle)
+            val art = LedArt(context, theme, title, subtitle, concert.id, concert.title)
             ShowScene(
                 theme, model.stageGlows, art.main(), art.side(), art.ribbon(),
                 tiers = if (layout.isBowl) layout.tiers else emptyList(),
@@ -493,7 +496,8 @@ private fun Venue3DContent(
             } else {
                 seats.split(eye, 7f, listOf(HeroTemplates.seat), 24f, Templates.seatFar)
             }
-            val peopleBatches = if (pickingSeat) listOf(people) else people.split(eye, 9f, if (inPov) HeroTemplates.people else emptyList(), 35f, HeroTemplates.crowdFar)
+            val peopleBatches = if (spectators != null) people.asPeople(spectators, eye, 9f, if (pickingSeat) 45f else 18f)
+            else if (pickingSeat) listOf(people) else people.split(eye, 9f, if (inPov) HeroTemplates.people else emptyList(), 35f, HeroTemplates.crowdFar)
             DynamicScene(model.zoneFloors(viewState), seatBatches + peopleBatches + tables)
         }
         view.renderer.submitDynamic(scene)

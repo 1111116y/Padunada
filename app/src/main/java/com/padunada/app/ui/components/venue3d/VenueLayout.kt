@@ -255,8 +255,12 @@ class VenueLayout(val concert: Concert) {
     }
 
     /** Titik lantai yang tertutup panggung, catwalk, atau B-stage (termasuk jarak aman di sekelilingnya). */
-    private fun onStage(p: Vec3): Boolean {
-        val margin = 1.5f
+    fun onStage(p: Vec3, margin: Float = 1.5f): Boolean {
+        if (stageConfig == StageConfig.STAGE_360) {
+            val x = p.x - stageFocus.x
+            val z = p.z - stageFocus.z
+            return x * x + z * z < (stageRadius360 + margin) * (stageRadius360 + margin)
+        }
         if (stageRects.any { p.x > it.x0 - margin && p.x < it.x1 + margin && p.z > it.z0 - margin && p.z < it.z1 + margin }) return true
         if (stageConfig != StageConfig.CATWALK_B_STAGE) return false
         val dx = p.x - bStageCenter.x

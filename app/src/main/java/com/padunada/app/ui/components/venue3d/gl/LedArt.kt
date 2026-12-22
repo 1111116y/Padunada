@@ -2,6 +2,7 @@ package com.padunada.app.ui.components.venue3d.gl
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -14,30 +15,47 @@ import androidx.core.content.res.ResourcesCompat
 import com.padunada.app.R
 import com.padunada.app.ui.components.venue3d.Rgb
 import com.padunada.app.ui.components.venue3d.ShowTheme
+import java.util.zip.CRC32
 import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Gambar layar LED mode 3D: gradasi senja, matahari, dan nama konser. Hanya teks polos dan bentuk
- * abstrak - tanpa logo, foto, atau wajah artis (sama dengan `tools/blender/pov_art.py`).
+ * Gambar layar LED mode 3D: senja, matahari, dan nama konser. Hanya teks polos dan bentuk abstrak - tanpa
+ * logo, foto, atau wajah artis. Konser bawaan memakai gambar dari `tools/blender/pov_art.py --app` di
+ * `assets/led/`; konser lain (atau yang judulnya diubah) digambar langsung di sini.
  */
-class LedArt(context: Context, private val theme: ShowTheme, private val title: String, private val subtitle: String) {
+class LedArt(
+    private val context: Context,
+    private val theme: ShowTheme,
+    private val title: String,
+    private val subtitle: String,
+    concertId: String = "",
+    concertTitle: String = ""
+) {
+    /** Nama berkas memuat sidik judul, jadi judul yang diubah admin tidak memakai gambar lama. */
+    private val assetName = "led/${concertId}_%08x".format(CRC32().apply { update(concertTitle.toByteArray()) }.value)
+
+    private fun asset(kind: String): Bitmap? = runCatching {
+        context.assets.open("${assetName}_$kind.webp").use { BitmapFactory.decodeStream(it) }
+    }.getOrNull()
+
     /** Font variabel: ketebalan diatur lewat [Paint.setFontVariationSettings] saat menggambar. */
     private val face: Typeface = runCatching { ResourcesCompat.getFont(context, R.font.montserrat) }.getOrNull() ?: Typeface.DEFAULT_BOLD
 
     /** Layar utama 16:9. */
-    fun main(): Bitmap = backdrop(1024, 576, 0.52f, 0.24f) { c, w, h ->
+    fun main(): Bitmap = asset("main") ?: backdrop(1024, 576, 0.52f, 0.24f) { c, w, h ->
         fitText(c, title, BOLD, w * 0.5f, h * 0.51f, w * 0.86f, h * (if (title.length > 12) 0.42f else 0.30f))
         if (subtitle.isNotEmpty()) fitText(c, subtitle, MEDIUM, w * 0.5f, h * 0.765f, w * 0.6f, h * 0.05f, spacing = 0.2f, maxLines = 1)
     }
 
     /** Layar samping potret 2:3. */
-    fun side(): Bitmap = backdrop(384, 576, 0.56f, 0.2f) { c, w, h ->
+    fun side(): Bitmap = asset("side") ?: backdrop(384, 576, 0.56f, 0.2f) { c, w, h ->
         fitText(c, title, BOLD, w * 0.5f, h * 0.15f, w * 0.82f, h * 0.2f)
     }
 
     /** Satu ubin pita LED tribun, diulang mengelilingi mangkuk. */
     fun ribbon(): Bitmap {
+        asset("ribbon")?.let { return it }
         val w = 2048
         val h = 64
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)

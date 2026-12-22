@@ -255,7 +255,6 @@ class MeshBuilder {
         }
     }
 
-    /** Segitiga dengan normal dan warna per vertex (permukaan halus). */
     /** Bayangan lembut di bawah kaki, supaya objek menapak walau peta bayangan venue terlalu kasar. */
     fun contactShadow(rx: Float, rz: Float, strength: Float, sides: Int = 12) = with(Mat.CONTACT) {
         val y = 0.012f
@@ -267,6 +266,7 @@ class MeshBuilder {
 
     fun shade(p: Vec3, strength: Float) = vertex(p, Vec3.UP, Rgb(0f, 0f, 0f), strength)
 
+    /** Segitiga dengan normal dan warna per vertex (permukaan halus). */
     fun smooth(a: Vec3, na: Vec3, ca: Rgb, b: Vec3, nb: Vec3, cb: Rgb, c: Vec3, nc: Vec3, cc: Rgb) {
         vertex(a, na, ca, 0f); vertex(b, nb, cb, 0f); vertex(c, nc, cc, 0f)
     }
@@ -354,7 +354,27 @@ class InstanceBatch(val template: FloatArray) {
         return (listOf(middle, far) + close).filter { it.count > 0 }
     }
 
+    /**
+     * Ganti tiap instance dengan orang nyata dari [people]: rinci di bawah [near] meter dari [eye], sedang
+     * sampai [mid] meter, dan ringan di luar itu.
+     */
+    fun asPeople(people: List<PeopleAsset.Person>, eye: Vec3, near: Float, mid: Float): List<InstanceBatch> {
+        val batches = HashMap<FloatArray, InstanceBatch>()          // kunci identitas: satu batch per mesh
+        val data = toArray()
+        for (i in 0 until count) {
+            val o = i * STRIDE
+            val p = Vec3(data[o], data[o + 1], data[o + 2])
+            val who = if (data[o + 7] == PERFORMER_SCALE) PeopleAsset.performer(people, i) else PeopleAsset.pick(people, i)
+            val distance = (p - eye).length()
+            val mesh = if (distance < near) who.near else if (distance < mid) who.mid else who.far
+            batches.getOrPut(mesh) { InstanceBatch(mesh) }.add(p, data[o + 3], Rgb(data[o + 4], data[o + 5], data[o + 6]), data[o + 7])
+        }
+        return batches.values.toList()
+    }
+
     companion object {
         const val STRIDE = 8
+        /** Skala khusus penanda musisi di panggung (penonton memakai 0,9-1,1 acak). */
+        const val PERFORMER_SCALE = 1.0625f
     }
 }

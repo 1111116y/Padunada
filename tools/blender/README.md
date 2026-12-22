@@ -66,18 +66,42 @@ ini harus dirender ulang, termasuk panorama POV-nya.
 ## Panorama POV suasana konser
 
 Pemandangan 360° dari kursi (`pano_<id>.webp`) dirender terpisah dengan suasana konser malam: layar LED,
-pita LED di tribun, berkas lampu, kabut, kursi dan penonton rinci. `overview`, `zone_*`, dan `meta.json`
-tidak berubah karena posisi matanya memakai `panoEye` dari `meta.json` yang sudah ada.
+pita LED di tribun, berkas lampu, kabut, kursi dan lantai bertekstur, serta penonton nyata. `overview`,
+`zone_*`, dan `meta.json` tidak berubah karena posisi matanya memakai `panoEye` dari `meta.json`.
 
-```
-BLENDER=<blender.exe> bash tools/blender/pov_all.sh <folder scene ekspor> [konser ...]
-```
+1. **Pustaka penonton** (sekali saja, ±5 menit). Unduh "Human Base Meshes" dari Blender Studio (CC0 / domain
+   publik) di https://download.blender.org/demo/asset-bundles/human-base-meshes/ lalu:
+
+   ```
+   blender --background --factory-startup --disable-autoexec --python tools/blender/pov_people.py -- \
+     --bundle <human_base_meshes_bundle.blend> --out tools/blender/out/people.blend [--only p1,w2] [--preview <folder>]
+   ```
+
+   Skrip ini membuat 13 orang dari dua tubuh dasar: rangka dan pose konser, pakaian dari simulasi kain, rambut
+   helai demi helai, hijab, dan ponsel. Daftarnya ada di `ORANG`. Berkas unduhan dan `people.blend` tidak disimpan
+   di repo. Untuk mempercepat, jalankan beberapa proses dengan `--only` lalu satukan dengan `--merge`.
+
+2. **Render** semua konser (±2 menit per zona di Intel Arc; zona yang sudah selesai dilewati):
+
+   ```
+   BLENDER=<blender.exe> bash tools/blender/pov_all.sh <folder scene ekspor> [konser ...]
+   ```
+
+3. Periksa hasil di `tools/blender/out/pov/<konser>/`, lalu salin `pano_*.webp` ke
+   `app/src/main/assets/venue_photos/<konser>/`.
+
+Berkas pendukung:
 
 - `pov_art.py` membuat gambar layar LED dari judul konser. Isinya hanya teks polos dan bentuk abstrak:
-  tanpa logo, foto, atau wajah artis.
+  tanpa logo, foto, atau wajah artis. Dengan `--app`, gambarnya diperkecil ke `assets/led/` untuk mode 3D.
+  Nama berkasnya memuat sidik judul konser, jadi jalankan lagi bila judul contoh berubah
+  (tes `ledImagesMatchTheConcertTitles`).
 - `pov_themes.json` menyimpan warna tiap konser. Warna yang sama dipakai mode 3D lewat `ShowThemes`
   (`ShowLook.kt`), jadi ubah keduanya bersamaan.
-- `pov_render.py` merender satu konser. Satu zona butuh ±3 menit di Intel Arc. Zona yang sudah selesai
-  dilewati, jadi render bisa dilanjutkan.
-- Hasilnya ada di `tools/blender/out/pov/<konser>/`. Periksa dulu, lalu salin `pano_*.webp` ke
-  `app/src/main/assets/venue_photos/<konser>/`.
+- `people_export.py` meringankan pustaka penonton menjadi `assets/venues/people.pvp` untuk mode 3D
+  (tiga tingkat rincian per orang):
+
+  ```
+  blender --background --factory-startup --disable-autoexec --python tools/blender/people_export.py -- \
+    --people tools/blender/out/people.blend --out app/src/main/assets/venues/people.pvp
+  ```

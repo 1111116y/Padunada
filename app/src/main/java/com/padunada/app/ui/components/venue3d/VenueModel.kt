@@ -87,7 +87,15 @@ object Templates {
         MeshBuilder().apply {
             with(Mat.ROUGH) {
                 box(-0.225f, 0.33f, -0.21f, 0.225f, 0.47f, 0.18f, Rgb.TINT * 0.9f, ao = 0.2f)
-                box(-0.225f, 0.42f, 0.16f, 0.225f, 0.94f, 0.25f, Rgb.TINT * 0.95f, ao = 0.2f)
+                // Sandaran: sisi depan berkain, sisi lain segelap cangkang [seat] supaya peralihannya tidak terlihat.
+                val x = 0.225f
+                val (y0, y1) = 0.42f to 0.94f
+                val (z0, z1) = 0.16f to 0.25f
+                quad(Vec3(x, y0, z0), Vec3(-x, y0, z0), Vec3(-x, y1, z0), Vec3(x, y1, z0), Rgb.TINT * 0.76f, 0f, Rgb.TINT * 0.95f)
+                quad(Vec3(-x, y1, z1), Vec3(x, y1, z1), Vec3(x, y1, z0), Vec3(-x, y1, z0), Rgb.TINT * 0.72f)
+                quad(Vec3(-x, y0, z1), Vec3(x, y0, z1), Vec3(x, y1, z1), Vec3(-x, y1, z1), Rgb.TINT * 0.56f)
+                quad(Vec3(-x, y0, z0), Vec3(-x, y0, z1), Vec3(-x, y1, z1), Vec3(-x, y1, z0), Rgb.TINT * 0.66f)
+                quad(Vec3(x, y0, z1), Vec3(x, y0, z0), Vec3(x, y1, z0), Vec3(x, y1, z1), Rgb.TINT * 0.66f)
             }
         }.toArray()
     }
@@ -184,6 +192,21 @@ object Templates {
 /** Penerima instance pohon (memilih jenis pohon secara acak). */
 interface TreeSink {
     fun add(p: Vec3, yaw: Float, color: Rgb, scale: Float = 1f)
+}
+
+/** Penjaga jarak antarorang: [claim] menolak titik yang lebih dekat dari [gap] meter ke titik sebelumnya. */
+private class Spacing(private val gap: Float) {
+    private val cells = HashMap<Pair<Int, Int>, ArrayList<Vec3>>()
+
+    fun claim(p: Vec3): Boolean {
+        val cx = kotlin.math.floor(p.x / gap).toInt()
+        val cz = kotlin.math.floor(p.z / gap).toInt()
+        for (i in -1..1) for (j in -1..1) cells[cx + i to cz + j]?.forEach { q ->
+            if ((p.x - q.x) * (p.x - q.x) + (p.z - q.z) * (p.z - q.z) < gap * gap) return false
+        }
+        cells.getOrPut(cx to cz) { ArrayList() }.add(p)
+        return true
+    }
 }
 
 enum class BatchKind { SEATS, CROWD, TREES, ROUND_TREES, PALMS, CARS, TABLES, TENTS }
@@ -1203,6 +1226,8 @@ class VenueModel(
             Rgb.hex(0xE07A2E), Rgb.hex(0x6B6F73), Rgb.hex(0xF4F1EA)
         )
         val baseY = if (layout.family == VenueFamily.COASTAL_BEACH_CLUB) 0.56f else 0.09f
+        // Mode 3D: orang tidak saling menembus. Ekspor ke Blender punya penyaring sendiri (`pov_render.py`).
+        val apart = if (liveShow) Spacing(0.54f) else null
         // Jangan menaruh orang tepat di titik POV zona (kepala menutupi kamera).
         val povSpots = layout.sections.values.map { it.povPoint }
         fun clearOfPov(p: Vec3) = povSpots.none { q ->
@@ -1216,9 +1241,16 @@ class VenueModel(
                 SectionKind.FLOOR -> {
                     val density = if (s.category.isSoldOut) 1.1f else 0.75f
                     val n = (rect.width * rect.depth * density).toInt().coerceIn(10, 4500)
+                    fun spot() = Vec3(lerpF(rect.x0 + 0.4f, rect.x1 - 0.4f, r.nextFloat()), baseY, lerpF(rect.z0 + 0.4f, rect.z1 - 0.4f, r.nextFloat()))
                     repeat(n) {
-                        val p = Vec3(lerpF(rect.x0 + 0.4f, rect.x1 - 0.4f, r.nextFloat()), baseY, lerpF(rect.z0 + 0.4f, rect.z1 - 0.4f, r.nextFloat()))
-                        if (!clearOfPov(p)) return@repeat
+                        var p = spot()
+                        if (apart != null) {
+                            var left = 6
+                            while (!clearOfPov(p) || layout.onStage(p, 0.35f) || !apart.claim(p)) {
+                                if (left-- == 0) return@repeat
+                                p = spot()
+                            }
+                        } else if (!clearOfPov(p)) return@repeat
                         val yaw = VenueLayout.yawFacing((layout.stageFocus - p).let { Vec3(it.x, 0f, it.z) }.normalized()) + (r.nextFloat() - 0.5f) * 0.6f
                         people.add(p, yaw, clothes[r.nextInt(clothes.size)], 0.9f + r.nextFloat() * 0.2f)
                     }
@@ -1239,7 +1271,7 @@ class VenueModel(
             layout.stageRects.forEachIndexed { i, st ->
                 if (layout.stageConfig == StageConfig.CATWALK_B_STAGE && i == 1) return@forEachIndexed
                 for ((k, f) in listOf(-0.24f to 0.62f, 0f to 0.74f, 0.24f to 0.62f)) {
-                    people.add(Vec3(st.cx + k * st.width, layout.stageHeight, st.z0 + st.depth * f), PI.toFloat(), Rgb.hex(0x1B1B22), 1.06f)
+                    people.add(Vec3(st.cx + k * st.width, layout.stageHeight, st.z0 + st.depth * f), PI.toFloat(), Rgb.hex(0x1B1B22), InstanceBatch.PERFORMER_SCALE)
                 }
             }
         }
