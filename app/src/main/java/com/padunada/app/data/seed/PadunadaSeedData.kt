@@ -25,7 +25,7 @@ object PadunadaSeedData {
      * Naikkan setiap kali katalog contoh (konser, band) diubah, agar perangkat yang sudah punya data
      * tersimpan ikut menerima koreksi untuk konser yang belum diubah di perangkat itu.
      */
-    const val SEED_VERSION = 6
+    const val SEED_VERSION = 7
 
     // ---- Akun demo (kredensial uji, hanya untuk simulasi) ----
     const val DEMO_AUDIENCE_ID = "acc-demo-raka"
@@ -705,7 +705,7 @@ object PadunadaSeedData {
             hasFloorPlan = true,
             isTicketDataSimulated = true,
             statusNote = "Venue pindah dari Ex Arena MTQ ke Lapangan Bandara Lama.",
-            officialGuidance = "Ikuti arahan resmi penyelenggara di Jambi Event Tix untuk tiket yang dibeli sebelum pemindahan lokasi.",
+            officialGuidance = "Untuk tiket yang dibeli sebelum pemindahan lokasi, ikuti arahan resmi penyelenggara.",
             lastUpdated = "28 Nov 2026 • 16:40 WIB",
             categories = listOf(
                 TicketCategory(
@@ -778,8 +778,8 @@ object PadunadaSeedData {
             availabilityStatus = TicketAvailabilityStatus.SOLD_OUT,
             hasFloorPlan = true,
             isTicketDataSimulated = true,
-            statusNote = "Habis. 29 Des adalah pertunjukan tambahan; tiket reguler di tiket.com habis.",
-            officialGuidance = "Tiket reguler di tiket.com tercatat habis untuk 26, 27, dan 29 Des 2026 (snapshot 29 Nov 2026).",
+            statusNote = "Habis. 29 Des adalah pertunjukan tambahan.",
+            officialGuidance = "Tiket reguler tercatat habis untuk 26, 27, dan 29 Des 2026 (per 29 Nov 2026).",
             lastUpdated = "29 Nov 2026 • 12:00 WIB",
             categories = listOf(
                 TicketCategory(
@@ -1013,7 +1013,6 @@ object PadunadaSeedData {
             availabilityStatus = TicketAvailabilityStatus.CHECK_OFFICIAL,
             hasFloorPlan = true,
             isTicketDataSimulated = true,
-            statusNote = "Halaman festival menautkan penjualan ke Traveloka.",
             lastUpdated = "29 Nov 2026 • 11:45 WIB",
             categories = listOf(
                 TicketCategory(
@@ -1304,7 +1303,6 @@ object PadunadaSeedData {
             availabilityStatus = TicketAvailabilityStatus.CHECK_OFFICIAL,
             hasFloorPlan = true,
             isTicketDataSimulated = true,
-            statusNote = "Halaman acara mengarahkan pembelian ke mitra.",
             lastUpdated = "29 Nov 2026 • 09:30 WIB",
             categories = listOf(
                 TicketCategory(
@@ -1591,8 +1589,7 @@ object PadunadaSeedData {
             venueFamily = VenueFamily.INDOOR_ARENA, dateLabel = "19 Des 2026", timeZone = "WIB", time = "18.30 WIB",
             officialChannel = "JKT48 / LOKET",
             sourceUrl = "https://jkt48.com/news/pengumuman-mengenai-ayo-senyumlah-jkt48-15th-anniversary-concert?lang=id",
-            availability = TicketAvailabilityStatus.SOLD_OUT,
-            statusNote = "Habis. Status habis tercatat di Infokonser."
+            availability = TicketAvailabilityStatus.SOLD_OUT
         ),
         officialListing(
             id = "big-bang-festival-2026", title = "Big Bang Festival", eventType = "Festival musik",

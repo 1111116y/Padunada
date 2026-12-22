@@ -148,7 +148,7 @@ fun SelectTicketScreen(
                     "Denah sedang ditinjau" to "Lokasi acara berubah. Pemesanan dibuka kembali setelah denah " +
                         "cocok dengan venue dan data tiket yang berlaku."
                 else -> "Pemesanan belum dibuka" to "Tiket untuk acara ini habis atau detailnya belum diumumkan. " +
-                    "Pantau ${concert.officialChannel}."
+                    "Pantau pengumuman resmi penyelenggara."
             }
             Box(
                 modifier = Modifier
