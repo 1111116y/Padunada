@@ -66,6 +66,16 @@ object VenuePhotos {
         PhotoSet(meta)
     }.getOrNull()
 
+    /**
+     * Zona [categoryId] punya pratinjau pandangan bila set foto konsernya cocok dengan denah dan berkas
+     * panorama 360° zona itu ada. Baca aset: panggil di luar thread utama.
+     */
+    fun hasPreview(context: Context, concert: Concert, categoryId: String): Boolean {
+        val set = load(context, concert) ?: return false
+        if (set.zone(categoryId) == null) return false
+        return runCatching { context.assets.open(set.panoPath(categoryId)).close(); true }.getOrDefault(false)
+    }
+
     /** Dekode foto dari aset; [maxWidth] menurunkan resolusi bila perlu (mis. batas tekstur GL). */
     fun bitmap(context: Context, path: String, maxWidth: Int = Int.MAX_VALUE): Bitmap? = runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

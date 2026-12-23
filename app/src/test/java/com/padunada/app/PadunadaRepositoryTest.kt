@@ -459,6 +459,27 @@ class PadunadaRepositoryTest {
     }
 
     @Test
+    fun savedTitlesWithLongDashFollowSeedOnUpgrade() {
+        val seed = com.padunada.app.data.seed.PadunadaSeedData.concerts
+        val bnd = seed.first { it.id == "boynextdoor-knock-on" }
+        val oldTitle = bnd.title.replace(" - ", " — ")
+        val order = com.padunada.app.data.seed.PadunadaSeedData.initialOrders.first()
+            .copy(concertId = bnd.id, concertTitle = oldTitle)
+        val store = InMemoryStateStore()
+        store.save(
+            com.padunada.app.data.PadunadaSnapshot(
+                concerts = seed.map { if (it.id == bnd.id) it.copy(title = oldTitle) else it },
+                bands = com.padunada.app.data.seed.PadunadaSeedData.bands,
+                orders = listOf(order), reports = emptyList(), orderCounter = 270000, reportCounter = 9,
+                seedVersion = -1, modifiedConcertIds = listOf(bnd.id)
+            )
+        )
+        val repo = PadunadaRepository(store)
+        assertEquals(bnd.title, repo.concerts.value.first { it.id == bnd.id }.title)
+        assertEquals(bnd.title, repo.orders.value.first().concertTitle)
+    }
+
+    @Test
     fun nothingIsSavedBeforeStoredDataIsLoaded() {
         val store = InMemoryStateStore()
         PadunadaRepository(store).apply { switchRole(com.padunada.app.model.UserRole.ADMIN) }

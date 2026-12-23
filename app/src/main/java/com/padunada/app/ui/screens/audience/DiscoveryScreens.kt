@@ -58,7 +58,7 @@ import androidx.compose.ui.unit.dp
 import com.padunada.app.model.Band
 import com.padunada.app.model.TicketAvailabilityStatus
 import com.padunada.app.model.VenueFamily
-import com.padunada.app.ui.components.BandAvatar
+import com.padunada.app.ui.components.BandPhoto
 import com.padunada.app.ui.components.PadunadaTopBar
 import com.padunada.app.ui.components.SemanticTagBadge
 import com.padunada.app.ui.theme.CardSurface
@@ -572,65 +572,64 @@ private fun BandSummaryCard(
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onOpenProfile)
     ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            BandAvatar(bandId = band.id, genre = band.genre, size = 48.dp)
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                // FlowRow: badge turun ke baris berikut bila nama panjang, bukan terpotong "Intern…".
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically
-                ) {
+        Column {
+            BandPhoto(band = band, modifier = Modifier.fillMaxWidth())
+            Row(
+                modifier = Modifier.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    // FlowRow: badge turun ke baris berikut bila nama panjang, bukan terpotong "Intern…".
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = band.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = DeepTeal
+                        )
+                        SemanticTagBadge(
+                            text = if (band.isIndonesian) "Indonesia" else "Internasional",
+                            fgColor = if (band.isIndonesian) DeepTeal else VibrantOrange,
+                            bgColor = if (band.isIndonesian) MintTint else OrangeSoftTint
+                        )
+                    }
                     Text(
-                        text = band.name,
-                        style = MaterialTheme.typography.titleMedium,
+                        text = "${band.genre} • ${band.origin}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MutedSlate
+                    )
+                    Text(
+                        text = band.followersLabel,
+                        style = MaterialTheme.typography.labelSmall,
                         color = DeepTeal
                     )
-                    SemanticTagBadge(
-                        text = if (band.isIndonesian) "Indonesia" else "Internasional",
-                        fgColor = if (band.isIndonesian) DeepTeal else VibrantOrange,
-                        bgColor = if (band.isIndonesian) MintTint else OrangeSoftTint
-                    )
                 }
-                Text(
-                    text = "${band.genre} • ${band.origin}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MutedSlate
-                )
-                Text(
-                    text = band.followersLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = DeepTeal
-                )
-            }
 
-            Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(8.dp))
 
-            Button(
-                onClick = onToggleFollow,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (band.isFollowed) SoftBeige else DeepTeal
-                ),
-                shape = RoundedCornerShape(50),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-            ) {
-                if (band.isFollowed) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = null,
-                        tint = DeepTeal,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Mengikuti", style = MaterialTheme.typography.labelMedium, color = DeepTeal)
-                } else {
-                    Text("Ikuti", style = MaterialTheme.typography.labelMedium, color = CreamBackground)
+                Button(
+                    onClick = onToggleFollow,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (band.isFollowed) SoftBeige else DeepTeal
+                    ),
+                    shape = RoundedCornerShape(50),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                ) {
+                    if (band.isFollowed) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = DeepTeal,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Mengikuti", style = MaterialTheme.typography.labelMedium, color = DeepTeal)
+                    } else {
+                        Text("Ikuti", style = MaterialTheme.typography.labelMedium, color = CreamBackground)
+                    }
                 }
             }
         }
@@ -690,60 +689,61 @@ fun BandProfileScreen(
                     color = DeepTeal,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(20.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            BandAvatar(bandId = band.id, genre = band.genre, size = 64.dp)
-                            Spacer(modifier = Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                SemanticTagBadge(
-                                    text = if (band.isIndonesian) "Artis Indonesia" else "Tur Internasional",
-                                    fgColor = DeepTeal,
-                                    bgColor = CreamBackground
-                                )
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Text(
-                                    text = band.name,
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    color = CreamBackground
-                                )
-                                Text(
-                                    text = "${band.genre} • ${band.origin}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = CreamBackground.copy(alpha = 0.85f)
-                                )
-                            }
-
-                            Button(
-                                onClick = { viewModel.toggleFollowBand(band.id) },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (band.isFollowed) CreamBackground else VibrantOrange
-                                ),
-                                shape = RoundedCornerShape(50)
+                    Column {
+                        BandPhoto(band = band, modifier = Modifier.fillMaxWidth())
+                        Column(modifier = Modifier.padding(20.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Top
                             ) {
-                                Text(
-                                    text = if (band.isFollowed) "Mengikuti ✓" else "Ikuti",
-                                    color = if (band.isFollowed) DeepTeal else Color.White,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    SemanticTagBadge(
+                                        text = if (band.isIndonesian) "Artis Indonesia" else "Tur Internasional",
+                                        fgColor = DeepTeal,
+                                        bgColor = CreamBackground
+                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Text(
+                                        text = band.name,
+                                        style = MaterialTheme.typography.headlineMedium,
+                                        color = CreamBackground
+                                    )
+                                    Text(
+                                        text = "${band.genre} • ${band.origin}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = CreamBackground.copy(alpha = 0.85f)
+                                    )
+                                }
 
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Text(
-                            text = band.bio,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = CreamBackground.copy(alpha = 0.92f)
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = band.followersLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = VibrantOrange
-                        )
+                                Button(
+                                    onClick = { viewModel.toggleFollowBand(band.id) },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (band.isFollowed) CreamBackground else VibrantOrange
+                                    ),
+                                    shape = RoundedCornerShape(50)
+                                ) {
+                                    Text(
+                                        text = if (band.isFollowed) "Mengikuti ✓" else "Ikuti",
+                                        color = if (band.isFollowed) DeepTeal else Color.White,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Text(
+                                text = band.bio,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = CreamBackground.copy(alpha = 0.92f)
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = band.followersLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = VibrantOrange
+                            )
+                        }
                     }
                 }
             }

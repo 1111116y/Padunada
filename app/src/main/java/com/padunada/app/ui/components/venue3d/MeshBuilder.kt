@@ -40,6 +40,9 @@ object Mat {
     const val GLASS = 4f    // jendela: memantulkan langit
     const val WATER = 5f    // laut/kolam
     const val FOLIAGE = 6f  // daun pohon
+    const val SCREEN = 7f       // layar LED utama: warna vertex = koordinat gambar (u, v)
+    const val SIDE_SCREEN = 8f  // layar LED samping (potret)
+    const val CONTACT = 9f      // bayangan sentuh di lantai: emissive = kepekatan, digambar tembus pandang
 }
 
 /**
@@ -252,6 +255,60 @@ class MeshBuilder {
         }
     }
 
+    /** Bayangan lembut di bawah kaki, supaya objek menapak walau peta bayangan venue terlalu kasar. */
+    fun contactShadow(rx: Float, rz: Float, strength: Float, sides: Int = 12) = with(Mat.CONTACT) {
+        val y = 0.012f
+        fun edge(i: Int): Vec3 { val a = (2 * PI * i / sides).toFloat(); return Vec3(cos(a) * rx, y, sin(a) * rz) }
+        for (i in 0 until sides) {
+            shade(Vec3(0f, y, 0f), strength); shade(edge(i + 1), 0f); shade(edge(i), 0f)
+        }
+    }
+
+    fun shade(p: Vec3, strength: Float) = vertex(p, Vec3.UP, Rgb(0f, 0f, 0f), strength)
+
+    /** Segitiga dengan normal dan warna per vertex (permukaan halus). */
+    fun smooth(a: Vec3, na: Vec3, ca: Rgb, b: Vec3, nb: Vec3, cb: Rgb, c: Vec3, nc: Vec3, cc: Rgb) {
+        vertex(a, na, ca, 0f); vertex(b, nb, cb, 0f); vertex(c, nc, cc, 0f)
+    }
+
+    /** Panel LED a-b-c-d (kiri bawah berlawanan jarum jam); [uv] = u0, v0, u1, v1 pada gambar layar. */
+    fun screenQuad(a: Vec3, b: Vec3, c: Vec3, d: Vec3, mat: Float, u0: Float = 0f, v0: Float = 0f, u1: Float = 1f, v1: Float = 1f) {
+        val n = (b - a).cross(c - a).normalized()
+        with(mat) {
+            vertex(a, n, Rgb(u0, v0, 0f), 1f); vertex(b, n, Rgb(u1, v0, 0f), 1f); vertex(c, n, Rgb(u1, v1, 0f), 1f)
+            vertex(a, n, Rgb(u0, v0, 0f), 1f); vertex(c, n, Rgb(u1, v1, 0f), 1f); vertex(d, n, Rgb(u0, v1, 0f), 1f)
+        }
+    }
+
+    /**
+     * Berkas lampu: kerucut terpancung dengan normal halus. Emissive berisi jarak dari lampu
+     * (1 di lampu, 0 di ujung) supaya shader bisa memudarkannya di sepanjang berkas.
+     */
+    fun lightCone(from: Vec3, to: Vec3, r0: Float, r1: Float, color: Rgb, sides: Int = 14, steps: Int = 4) {
+        val dir = (to - from).normalized()
+        var side = dir.cross(Vec3.UP)
+        side = if (side.length() < 1e-3f) Vec3(1f, 0f, 0f) else side.normalized()
+        val up = side.cross(dir).normalized()
+        fun radial(i: Int): Vec3 {
+            val a = (2 * PI * i / sides).toFloat()
+            return side * cos(a) + up * sin(a)
+        }
+        for (s in 0 until steps) {
+            val t0 = s / steps.toFloat()
+            val t1 = (s + 1) / steps.toFloat()
+            val c0 = from + (to - from) * t0
+            val c1 = from + (to - from) * t1
+            val q0 = r0 + (r1 - r0) * t0
+            val q1 = r0 + (r1 - r0) * t1
+            for (i in 0 until sides) {
+                val n0 = radial(i)
+                val n1 = radial(i + 1)
+                vertex(c0 + n0 * q0, n0, color, 1f - t0); vertex(c0 + n1 * q0, n1, color, 1f - t0); vertex(c1 + n1 * q1, n1, color, 1f - t1)
+                vertex(c0 + n0 * q0, n0, color, 1f - t0); vertex(c1 + n1 * q1, n1, color, 1f - t1); vertex(c1 + n0 * q1, n0, color, 1f - t1)
+            }
+        }
+    }
+
     companion object {
         const val STRIDE = 11
     }
@@ -271,7 +328,54 @@ class InstanceBatch(val template: FloatArray) {
         buf.add(color.r); buf.add(color.g); buf.add(color.b); buf.add(scale)
     }
 
+    /**
+     * Tingkat rincian menurut jarak dari [eye]: di bawah [radius] meter memakai model rinci [near] (dibagi
+     * bergiliran), di atas [farRadius] memakai model sederhana [simple], di antaranya template batch ini.
+     * Menjaga jumlah segitiga tetap wajar untuk belasan ribu kursi.
+     */
+    fun split(
+        eye: Vec3, radius: Float, near: List<FloatArray>, farRadius: Float = Float.MAX_VALUE, simple: FloatArray = template
+    ): List<InstanceBatch> {
+        val middle = InstanceBatch(template)
+        val far = InstanceBatch(simple)
+        val close = near.map { InstanceBatch(it) }
+        val data = toArray()
+        for (i in 0 until count) {
+            val o = i * STRIDE
+            val p = Vec3(data[o], data[o + 1], data[o + 2])
+            val distance = (p - eye).length()
+            val target = when {
+                distance < radius && close.isNotEmpty() -> close[(i * 7 + i / 3) % close.size]
+                distance > farRadius -> far
+                else -> middle
+            }
+            target.add(p, data[o + 3], Rgb(data[o + 4], data[o + 5], data[o + 6]), data[o + 7])
+        }
+        return (listOf(middle, far) + close).filter { it.count > 0 }
+    }
+
+    /**
+     * Ganti tiap instance dengan orang nyata dari [people]: rinci di bawah [near] meter dari [eye], sedang
+     * sampai [mid] meter, dan ringan di luar itu.
+     */
+    fun asPeople(people: List<PeopleAsset.Person>, eye: Vec3, near: Float, mid: Float): List<InstanceBatch> {
+        val batches = HashMap<FloatArray, InstanceBatch>()          // kunci identitas: satu batch per mesh
+        val data = toArray()
+        val chosen = PeopleAsset.casting(people, data)
+        for (i in 0 until count) {
+            val o = i * STRIDE
+            val p = Vec3(data[o], data[o + 1], data[o + 2])
+            val who = people[chosen[i]]
+            val distance = (p - eye).length()
+            val mesh = if (distance < near) who.near else if (distance < mid) who.mid else who.far
+            batches.getOrPut(mesh) { InstanceBatch(mesh) }.add(p, data[o + 3], Rgb(data[o + 4], data[o + 5], data[o + 6]), data[o + 7])
+        }
+        return batches.values.toList()
+    }
+
     companion object {
         const val STRIDE = 8
+        /** Skala khusus penanda musisi di panggung (penonton memakai 0,9-1,1 acak). */
+        const val PERFORMER_SCALE = 1.0625f
     }
 }

@@ -267,7 +267,7 @@ data class Concert(
                 "Arsip acara yang sudah lewat. Harga kategori mengikuti denah promotor; pemesanan hanya simulasi."
             isTicketDataSimulated ->
                 "Jadwal bersumber resmi. Kategori, harga, denah, dan konfigurasi panggung di sini adalah contoh simulasi Padunada, " +
-                    "bukan data penjualan resmi. Cek harga dan ketersediaan di $officialChannel."
+                    "bukan data penjualan resmi. Cek harga dan ketersediaan di kanal resmi penyelenggara."
             else -> null
         }
 }

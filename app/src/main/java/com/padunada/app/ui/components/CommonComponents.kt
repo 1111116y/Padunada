@@ -271,20 +271,24 @@ fun WheelchairAccessBadge(modifier: Modifier = Modifier) {
 
 /**
  * Banner venue: ilustrasi GPT Image per jenis venue + panggung ([ConcertArt.venueBanner]), dengan
- * selubung gradasi tipis atas–bawah agar badge dan teks putih di atasnya tetap terbaca.
+ * selubung gradasi tipis atas–bawah agar badge dan teks putih di atasnya tetap terbaca. Bila [photo] diisi,
+ * foto artis menggantikan ilustrasi; kredit pembuatnya ada di dialog "Lisensi sumber terbuka".
  */
 @Composable
 fun StageIllustrationBanner(
     stageConfig: StageConfig,
     venueFamily: VenueFamily,
     modifier: Modifier = Modifier,
-    highlightColor: Color = VibrantOrange
+    highlightColor: Color = VibrantOrange,
+    photo: CoverPhoto? = null
 ) {
     Box(modifier = modifier.fillMaxWidth()) {
         androidx.compose.foundation.Image(
-            painter = androidx.compose.ui.res.painterResource(ConcertArt.venueBanner(venueFamily, stageConfig)),
-            contentDescription = null,
+            painter = androidx.compose.ui.res.painterResource(photo?.image ?: ConcertArt.venueBanner(venueFamily, stageConfig)),
+            contentDescription = photo?.subject,
             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            // Potong dari bawah supaya kepala orang di foto tetap utuh.
+            alignment = if (photo != null) Alignment.TopCenter else Alignment.Center,
             modifier = Modifier.matchParentSize()
         )
         Box(
@@ -292,7 +296,7 @@ fun StageIllustrationBanner(
                 .matchParentSize()
                 .background(
                     Brush.verticalGradient(
-                        0f to DeepTealDark.copy(alpha = 0.45f),
+                        0f to if (photo != null) Color.Transparent else DeepTealDark.copy(alpha = 0.45f),
                         0.35f to Color.Transparent,
                         0.7f to Color.Transparent,
                         1f to DeepTealDark.copy(alpha = 0.5f)

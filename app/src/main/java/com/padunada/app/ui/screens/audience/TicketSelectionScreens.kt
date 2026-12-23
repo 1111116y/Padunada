@@ -36,6 +36,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalContext
+import com.padunada.app.ui.components.venue3d.VenuePhotos
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -143,7 +148,7 @@ fun SelectTicketScreen(
                     "Denah sedang ditinjau" to "Lokasi acara berubah. Pemesanan dibuka kembali setelah denah " +
                         "cocok dengan venue dan data tiket yang berlaku."
                 else -> "Pemesanan belum dibuka" to "Tiket untuk acara ini habis atau detailnya belum diumumkan. " +
-                    "Pantau ${concert.officialChannel}."
+                    "Pantau pengumuman resmi penyelenggara."
             }
             Box(
                 modifier = Modifier
@@ -402,8 +407,17 @@ fun SelectTicketScreen(
                                 }
 
                                 TicketUnitType.SELF_SELECTED_SEAT -> {
+                                    val context = LocalContext.current
+                                    // null = masih diperiksa; tampilkan teks biasa sampai hasilnya ada.
+                                    val hasPreview by produceState<Boolean?>(null, concert.id, cat.id) {
+                                        value = withContext(Dispatchers.IO) { VenuePhotos.hasPreview(context, concert, cat.id) }
+                                    }
                                     Text(
-                                        text = "Kursi dipilih langsung di denah: ketuk kursi di foto/3D (maks. 6), lihat pandangannya, lalu lanjut ke ringkasan.",
+                                        text = if (hasPreview == false) {
+                                            "Preview tidak tersedia. Ketuk kursi di denah untuk memilih (maks. 6)."
+                                        } else {
+                                            "Kursi dipilih langsung di denah: ketuk kursi di foto/3D (maks. 6), lihat pandangannya, lalu lanjut ke ringkasan."
+                                        },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = DeepTeal
                                     )

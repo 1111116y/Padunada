@@ -75,6 +75,7 @@ import com.padunada.app.data.PadunadaRepository
 import com.padunada.app.model.AuthProvider
 import com.padunada.app.model.UserAccount
 import com.padunada.app.model.UserRole
+import com.padunada.app.ui.components.CoverPhotos
 import com.padunada.app.ui.components.PadunadaTopBar
 import com.padunada.app.ui.theme.CardSurface
 import com.padunada.app.ui.theme.CharcoalText
@@ -535,18 +536,19 @@ private fun DeleteAccountDialog(orderCount: Int, reportCount: Int, onConfirm: ()
     )
 }
 
-/** Lisensi font terbundel (SIL Open Font License 1.1 mewajibkan teks lisensi ikut didistribusikan). */
+/** Kredit foto sampul dan lisensi font terbundel (SIL OFL 1.1 mewajibkan teks lisensi ikut didistribusikan). */
 @Composable
 private fun LicensesDialog(onDismiss: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val text = remember {
-        listOf(
+        val photos = "- Foto sampul -\n\n" + CoverPhotos.all.joinToString("\n\n") { it.notice } + "\n\n"
+        photos + listOf(
             "Montserrat" to "licenses/OFL-Montserrat.txt",
             "Plus Jakarta Sans" to "licenses/OFL-PlusJakartaSans.txt",
             "Comfortaa" to "licenses/OFL-Comfortaa.txt"
         ).joinToString(separator = "\n\n") { (name, path) ->
             val body = runCatching { context.assets.open(path).bufferedReader().use { it.readText() } }.getOrDefault("")
-            "— $name —\n\n$body"
+            "- $name -\n\n$body"
         }
     }
     AlertDialog(

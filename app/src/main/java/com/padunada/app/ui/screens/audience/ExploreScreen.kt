@@ -49,6 +49,8 @@ import com.padunada.app.ui.components.EditorialStatusBadge
 import com.padunada.app.ui.components.NotificationBell
 import com.padunada.app.ui.components.PadunadaTopBar
 import com.padunada.app.ui.components.SemanticTagBadge
+import com.padunada.app.ui.components.ConcertCardImage
+import com.padunada.app.ui.components.CoverPhotos
 import com.padunada.app.ui.components.StageIllustrationBanner
 import com.padunada.app.ui.components.TicketAvailabilityBadge
 import com.padunada.app.ui.components.formatRupiah
@@ -313,6 +315,7 @@ private fun FeaturedConcertCard(
             .clickable(onClick = onOpenDetail)
     ) {
         Column {
+            val cover = CoverPhotos.of(concert)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -321,10 +324,13 @@ private fun FeaturedConcertCard(
                 StageIllustrationBanner(
                     stageConfig = concert.stageConfig,
                     venueFamily = concert.venueFamily,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
+                    photo = cover
                 )
+                // Pada foto, wajah ada di bagian atas; lencananya turun ke bawah.
                 Row(
                     modifier = Modifier
+                        .align(if (cover != null) Alignment.BottomCenter else Alignment.TopCenter)
                         .fillMaxWidth()
                         .padding(14.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -566,70 +572,78 @@ fun ConcertCatalogCard(
             .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "${concert.dateLabel} • ${concert.city}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = VibrantOrange,
-                    fontWeight = FontWeight.Bold
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (concert.editorialStatus != EditorialStatus.PUBLISHED) {
-                        EditorialStatusBadge(status = concert.editorialStatus)
-                    } else {
-                        TicketAvailabilityBadge(status = concert.availabilityStatus)
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = concert.title,
-                style = MaterialTheme.typography.titleMedium,
-                color = DeepTeal,
-                fontWeight = FontWeight.Bold
+        Column {
+            ConcertCardImage(
+                concert = concert,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(144.dp)
             )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = "${concert.venueName} • ${concert.venueFamily.label}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MutedSlate
-            )
-
-            if (concert.statusNote.isNotBlank()) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (concert.auditHistory.isNotEmpty()) OrangeSoftTint else SoftBeige,
-                    modifier = Modifier.fillMaxWidth()
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = concert.statusNote,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = CharcoalText,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        text = "${concert.dateLabel} • ${concert.city}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = VibrantOrange,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (concert.editorialStatus != EditorialStatus.PUBLISHED) {
+                            EditorialStatusBadge(status = concert.editorialStatus)
+                        } else {
+                            TicketAvailabilityBadge(status = concert.availabilityStatus)
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = concert.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = DeepTeal,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "${concert.venueName} • ${concert.venueFamily.label}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MutedSlate
+                )
+
+                if (concert.statusNote.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (concert.auditHistory.isNotEmpty()) OrangeSoftTint else SoftBeige,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = concert.statusNote,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CharcoalText,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (concert.minPrice <= 0L) "Harga di kanal resmi"
+                        else "Mulai dari ${formatRupiah(concert.minPrice)}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = DeepTeal,
+                        maxLines = 1
                     )
                 }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (concert.minPrice <= 0L) "Harga di kanal resmi"
-                    else "Mulai dari ${formatRupiah(concert.minPrice)}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = DeepTeal,
-                    maxLines = 1
-                )
             }
         }
     }

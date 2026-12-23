@@ -762,16 +762,24 @@ def hall(g, room):
         g.box(room.x1 - 1.3, 0, z, room.x1 - 0.3, h, z + 1, PAL["concrete"])
         # Rangka atap segitiga (truss) melintang.
         g.box(room.x0, h - 1.0, z + 0.3, room.x1, h - 0.6, z + 0.7, PAL["steel"], ao=0)
-        n = int(room.w / 3)
+        g.box(room.x0, h + 0.55, z + 0.38, room.x1, h + 0.75, z + 0.62, PAL["steel"], ao=0)
+        # Batang silang zig-zag antara dua pipa.
+        n = int(room.w / 3) * 2
+        t = 0.07
         for k in range(n):
             xa = room.x0 + room.w * k / n
             xb = room.x0 + room.w * (k + 1) / n
-            g.quad((xa, h - 0.6, z + 0.5), (xb, h - 0.6, z + 0.5), (xb, h - 0.6 + 0.08, z + 0.5), (xa, h + 0.3, z + 0.5), PAL["steel"])
+            ya, yb = (h - 0.6, h + 0.55) if k % 2 == 0 else (h + 0.55, h - 0.6)
+            g.quad((xa - t, ya, z + 0.5), (xa + t, ya, z + 0.5), (xb + t, yb, z + 0.5), (xb - t, yb, z + 0.5), PAL["steel"])
         z += 9
     # Lampu industri gantung.
     for x in np.arange(room.x0 + 6, room.x1 - 4, 12):
         for z in np.arange(room.z0 + 8, room.z1 - 4, 12):
-            g.cyl(x, z, 0.9, h - 3.2, h - 2.6, 10, PAL["lamp"], rtop=0.4, em=1.0)
+            # Kap logam gelap; hanya piringan di dalamnya yang menyala.
+            g.box(x - 0.015, h - 2.4, z - 0.015, x + 0.015, h - 0.6, z + 0.015, PAL["charcoal"], ao=0)
+            g.cyl(x, z, 0.15, h - 2.62, h - 2.4, 12, PAL["charcoal"])
+            g.cyl(x, z, 0.44, h - 2.95, h - 2.62, 20, PAL["charcoal"], rtop=0.15, mat=GLOSSY, cap=False)
+            g.cyl(x, z, 0.35, h - 2.92, h - 2.90, 20, PAL["lamp"], em=1.0)
     # Pintu gulung besar di sisi.
     for z in (room.z0 + 10, room.z1 - 16):
         g.box(room.x1 + 1.2, 0, z, room.x1 + 1.3, 6, z + 7, hx(0x6F7A7D))

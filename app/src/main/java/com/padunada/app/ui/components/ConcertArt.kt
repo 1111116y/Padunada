@@ -59,8 +59,8 @@ object ConcertArt {
     }
 
     /**
-     * Avatar band. Band fiksi punya emblem sendiri; artis nyata memakai emblem genre (bukan potret/logo,
-     * yang butuh izin). Band baru dari admin dicocokkan lewat teks genre; null = ikon cadangan.
+     * Emblem band yang tidak punya foto di [CoverPhotos]. Band fiksi punya emblem sendiri; artis nyata memakai
+     * emblem genre (foto dan logo tanpa lisensi bebas butuh izin). Band baru dari admin dicocokkan lewat teks genre; null = ikon cadangan.
      */
     @DrawableRes
     fun bandAvatar(bandId: String, genre: String = ""): Int? = when (bandId) {

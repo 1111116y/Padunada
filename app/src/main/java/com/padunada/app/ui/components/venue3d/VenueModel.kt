@@ -48,7 +48,7 @@ object Palette {
     val Wheelchair = Rgb.hex(0x1D4ED8)
     val Restricted = Rgb.hex(0xD99A3A)
     val OutsideBlock = Rgb.hex(0x93A2A1)
-    val HouseSeat = Rgb.hex(0x2F6F6A)
+    val HouseSeat = Rgb.hex(0x465467)
     val Closed = Rgb.hex(0x50565C)
 }
 
@@ -79,6 +79,23 @@ object Templates {
             for (x in listOf(-0.25f, 0.25f)) {
                 box(x - 0.018f, 0.33f, -0.1f, x + 0.018f, 0.6f, 0.16f, frame, ao = 0f)
                 box(x - 0.032f, 0.6f, -0.2f, x + 0.032f, 0.635f, 0.18f, Rgb.hex(0x4A3A2E), ao = 0f)
+            }
+        }.toArray()
+    }
+    /** Kursi sederhana untuk jarak jauh (belasan ribu kursi stadion). */
+    val seatFar: FloatArray by lazy {
+        MeshBuilder().apply {
+            with(Mat.ROUGH) {
+                box(-0.225f, 0.33f, -0.21f, 0.225f, 0.47f, 0.18f, Rgb.TINT * 0.9f, ao = 0.2f)
+                // Sandaran: sisi depan berkain, sisi lain segelap cangkang [seat] supaya peralihannya tidak terlihat.
+                val x = 0.225f
+                val (y0, y1) = 0.42f to 0.94f
+                val (z0, z1) = 0.16f to 0.25f
+                quad(Vec3(x, y0, z0), Vec3(-x, y0, z0), Vec3(-x, y1, z0), Vec3(x, y1, z0), Rgb.TINT * 0.76f, 0f, Rgb.TINT * 0.95f)
+                quad(Vec3(-x, y1, z1), Vec3(x, y1, z1), Vec3(x, y1, z0), Vec3(-x, y1, z0), Rgb.TINT * 0.72f)
+                quad(Vec3(-x, y0, z1), Vec3(x, y0, z1), Vec3(x, y1, z1), Vec3(-x, y1, z1), Rgb.TINT * 0.56f)
+                quad(Vec3(-x, y0, z0), Vec3(-x, y0, z1), Vec3(-x, y1, z1), Vec3(-x, y1, z0), Rgb.TINT * 0.66f)
+                quad(Vec3(x, y0, z1), Vec3(x, y0, z0), Vec3(x, y1, z0), Vec3(x, y1, z1), Rgb.TINT * 0.66f)
             }
         }.toArray()
     }
@@ -177,6 +194,21 @@ interface TreeSink {
     fun add(p: Vec3, yaw: Float, color: Rgb, scale: Float = 1f)
 }
 
+/** Penjaga jarak antarorang: [claim] menolak titik yang lebih dekat dari [gap] meter ke titik sebelumnya. */
+private class Spacing(private val gap: Float) {
+    private val cells = HashMap<Pair<Int, Int>, ArrayList<Vec3>>()
+
+    fun claim(p: Vec3): Boolean {
+        val cx = kotlin.math.floor(p.x / gap).toInt()
+        val cz = kotlin.math.floor(p.z / gap).toInt()
+        for (i in -1..1) for (j in -1..1) cells[cx + i to cz + j]?.forEach { q ->
+            if ((p.x - q.x) * (p.x - q.x) + (p.z - q.z) * (p.z - q.z) < gap * gap) return false
+        }
+        cells.getOrPut(cx to cz) { ArrayList() }.add(p)
+        return true
+    }
+}
+
 enum class BatchKind { SEATS, CROWD, TREES, ROUND_TREES, PALMS, CARS, TABLES, TENTS }
 
 /**
@@ -186,7 +218,12 @@ enum class BatchKind { SEATS, CROWD, TREES, ROUND_TREES, PALMS, CARS, TABLES, TE
 class VenueModel(
     val layout: VenueLayout,
     /** Mesh bagian tetap venue dari Blender ([VenueAsset]); null = semua dibuat prosedural. */
-    asset: FloatArray? = null
+    asset: FloatArray? = null,
+    /**
+     * Rig konser untuk renderer 3D: layar LED bergambar, layar samping, dan berkas lampu mengipas.
+     * false = geometri dasar yang diekspor ke Blender (`SceneExportTool`).
+     */
+    private val liveShow: Boolean = false
 ) {
     val staticMesh: FloatArray
     val beamMesh: FloatArray
@@ -219,6 +256,15 @@ class VenueModel(
         }
     }
 
+    // Dipakai saat init: harus dideklarasikan sebelum blok init.
+    private val theme = ShowThemes.of(layout.concert.id)
+    private val black = Rgb.hex(0x15151A)
+    private val beamWhite = Rgb(0.80f, 0.88f, 1f)
+    private val beamAmber = Rgb(1f, 0.62f, 0.28f)
+
+    /** Cahaya tiap panggung untuk shader (diisi saat panggung dibuat). */
+    val stageGlows = ArrayList<StageGlow>()
+
     init {
         val mb = MeshBuilder()
         val beams = MeshBuilder()
@@ -247,12 +293,36 @@ class VenueModel(
         rakedPlatforms(mb)
         mb.material = Mat.MATTE
         stage(mb, beams)
-        staticMesh = if (usesAsset(asset)) asset!! + mb.toArray() else mb.toArray()
+        mb.material = Mat.ROUGH
+        if (liveShow && layout.isBowl) eventFloor(mb)
+        staticMesh = if (usesAsset(asset)) (if (liveShow && layout.isBowl) withoutPitch(asset!!) else asset!!) + mb.toArray() else mb.toArray()
         beamMesh = beams.toArray()
         staticBatches = mapOf(
             BatchKind.TREES to trees, BatchKind.ROUND_TREES to roundTrees, BatchKind.PALMS to palms,
             BatchKind.CARS to cars, BatchKind.TENTS to tents
         )
+    }
+
+    /** Buang lapangan, gawang, dan ring basket dari aset mangkuk: tertutup lantai acara saat konser. */
+    private fun withoutPitch(asset: FloatArray): FloatArray {
+        val t = layout.tiers.first()
+        val rx = t.rx - 0.5f
+        val rz = t.rz - 0.5f
+        val tri = MeshBuilder.STRIDE * 3
+        val out = FloatArray(asset.size)
+        var n = 0
+        for (i in asset.indices step tri) {
+            val onPitch = (0 until 3).all { k ->
+                val o = i + k * MeshBuilder.STRIDE
+                val x = asset[o] / rx
+                val z = asset[o + 2] / rz
+                asset[o + 1] < 6f && x * x + z * z < 1f
+            }
+            if (onPitch) continue
+            asset.copyInto(out, n, i, i + tri)
+            n += tri
+        }
+        return out.copyOf(n)
     }
 
     /** Model Blender dipakai bila ada dan cocok dengan konfigurasi panggung yang diasumsikan aset itu. */
@@ -730,6 +800,27 @@ class VenueModel(
         }
     }
 
+    /** Lantai pelindung acara di atas lapangan mangkuk (garis lapangan tidak terlihat saat konser). */
+    private fun eventFloor(mb: MeshBuilder) {
+        val t = layout.tiers.first()
+        mb.ellipseDisk(0f, 0f, t.rx - 0.12f, t.rz - 0.12f, 0.075f, 96, EventFloor)
+        // Sambungan panel lantai.
+        mb.with(Mat.MATTE) {
+            var x = -t.rx + 3f
+            while (x < t.rx - 1f) {
+                val z = t.rz * kotlin.math.sqrt(max(0f, 1f - x * x / (t.rx * t.rx))) - 0.4f
+                flat(x, -z, x + 0.05f, z, 0.082f, EventFloor * 0.6f)
+                x += 3f
+            }
+            var z = -t.rz + 3f
+            while (z < t.rz - 1f) {
+                val hx = t.rx * kotlin.math.sqrt(max(0f, 1f - z * z / (t.rz * t.rz))) - 0.4f
+                flat(-hx, z, hx, z + 0.05f, 0.082f, EventFloor * 0.6f)
+                z += 3f
+            }
+        }
+    }
+
     /** Panggung berundak untuk tribun persegi (teater, hall, ballroom, kelab), termasuk balkon bertiang. */
     private fun rakedPlatforms(mb: MeshBuilder) {
         val stepColor = when (layout.family) {
@@ -771,6 +862,10 @@ class VenueModel(
                 val c = Vec3(layout.px(0.5f), 0f, layout.pz(0.5f))
                 val r = layout.stageRadius360
                 mb.cylinder(c.x, c.z, r, 0f, h, 24, Palette.Charcoal, top = Palette.StageTop)
+                if (liveShow) {
+                    liveRound(mb, beams, c, r, h)
+                    return
+                }
                 mb.cylinder(c.x, c.z, r + 0.05f, h - 0.25f, h, 24, Palette.Orange, emissive = 1f, cap = false)
                 // Cincin truss menggantung dengan empat layar.
                 val trussY = h + 11f
@@ -791,17 +886,179 @@ class VenueModel(
                 layout.stageRects.forEachIndexed { i, st ->
                     val isCatwalk = layout.stageConfig == StageConfig.CATWALK_B_STAGE && i == 1
                     mb.box(st.x0, 0f, st.z0, st.x1, h, st.z1, Palette.Charcoal, top = Palette.StageTop)
-                    mb.box(st.x0, h - 0.2f, st.z1, st.x1, h, st.z1 + 0.08f, Palette.Orange, emissive = 1f)
-                    if (!isCatwalk) stageRig(mb, beams, st, h)
+                    mb.box(st.x0, h - (if (liveShow) 0.07f else 0.2f), st.z1, st.x1, h, st.z1 + 0.08f, if (liveShow) theme.sun else Palette.Orange, emissive = 1f)
+                    if (!isCatwalk) if (liveShow) liveRig(mb, beams, st, h) else stageRig(mb, beams, st, h)
                 }
                 if (layout.stageConfig == StageConfig.CATWALK_B_STAGE) {
                     val b = layout.bStageCenter
                     val r = layout.bStageRadius
                     mb.cylinder(b.x, b.z, r, 0f, h, 16, Palette.Charcoal, top = Palette.StageTop)
-                    mb.cylinder(b.x, b.z, r + 0.04f, h - 0.2f, h, 16, Palette.Orange, emissive = 1f, cap = false)
+                    mb.cylinder(b.x, b.z, r + 0.04f, h - (if (liveShow) 0.07f else 0.2f), h, if (liveShow) 32 else 16, if (liveShow) theme.sun else Palette.Orange, emissive = 1f, cap = false)
                 }
             }
         }
+    }
+
+    /** Panjang berkas sampai menyentuh dinding/atap ruang tertutup, supaya memudar di sana dan tidak menembus. */
+    private fun clipBeam(p: Vec3, d: Vec3, length: Float): Float {
+        val room = interior ?: return length
+        var l = length
+        fun limit(o: Float, v: Float, lo: Float, hi: Float) {
+            if (kotlin.math.abs(v) > 1e-4f) l = min(l, max(((if (v > 0f) hi else lo) - o) / v, 0.5f))
+        }
+        limit(p.x, d.x, room.rect.x0, room.rect.x1)
+        limit(p.z, d.z, room.rect.z0, room.rect.z1)
+        if (d.y > 0f) limit(p.y, d.y, 0f, room.height)
+        return l
+    }
+
+    /** Rig panggung ujung untuk mode 3D: layar utama lebar, layar samping, line-array, dan kipas berkas lampu. */
+    private fun liveRig(mb: MeshBuilder, beams: MeshBuilder, st: FloorRect, h: Float) {
+        val s = (st.width / 18f).coerceIn(0.35f, 2.2f)
+        val top = min(h + 9f * s, (interior?.height ?: 1000f) - 0.9f)
+        val zb = st.z0 + 0.5f
+        val zf = st.z1 - 0.8f
+        val post = 0.28f * s.coerceIn(0.6f, 1.6f)
+        for (x in listOf(st.x0 + 0.3f, st.x1 - 0.3f - post)) for (z in listOf(zb, zf)) {
+            mb.box(x, h, z, x + post, top, z + post, black, ao = 0f)
+        }
+        for (z in listOf(zb, (zb + zf) / 2f, zf)) {
+            mb.box(st.x0 + 0.3f, top - post, z, st.x1 - 0.3f, top - post * 0.7f, z + post, black, ao = 0f, bottom = true)
+            mb.box(st.x0 + 0.3f, top - post * 0.3f, z, st.x1 - 0.3f, top, z + post, black, ao = 0f, bottom = true)
+        }
+        // Layar utama.
+        val sw = st.width * 0.84f
+        val sb = h + 0.55f * s
+        val sh = top - 0.35f - sb
+        val zs = st.z0 + 0.32f
+        mb.box(st.cx - sw / 2 - 0.15f, sb - 0.15f, zs - 0.2f, st.cx + sw / 2 + 0.15f, sb + sh + 0.15f, zs - 0.03f, black, ao = 0f)
+        val crop = coverCrop(sw / sh, 16f / 9f)
+        mb.screenQuad(
+            Vec3(st.cx - sw / 2, sb, zs), Vec3(st.cx + sw / 2, sb, zs), Vec3(st.cx + sw / 2, sb + sh, zs), Vec3(st.cx - sw / 2, sb + sh, zs),
+            Mat.SCREEN, crop[0], crop[1], crop[2], crop[3]
+        )
+        stageGlows += StageGlow(Vec3(st.cx, sb + sh / 2f, zs + 1f), st.width)
+        // Layar samping potret di sisi yang tidak bersebelahan dengan panggung lain.
+        val hasSides = layout.family in listOf(
+            VenueFamily.INDOOR_ARENA, VenueFamily.STADIUM, VenueFamily.HALL_CONVENTION, VenueFamily.OPEN_FIELD, VenueFamily.MULTI_STAGE
+        )
+        if (hasSides && st.width > 9f) {
+            val w = (st.width * 0.21f).coerceIn(2.6f, 9f)
+            val hh = min(w * 1.5f, top - h - 0.6f * s)
+            val others = if (layout.stageConfig == StageConfig.MULTI_STAGE) layout.stageRects.filter { it !== st } else emptyList()
+            for (sg in listOf(-1f, 1f)) {
+                if (others.any { (it.cx - st.cx) * sg > 0f }) continue
+                val c = Vec3(st.cx + sg * (st.width / 2 + w / 2 + 1.7f * s), top - hh / 2, st.z1 - 1.4f)
+                val yaw = -sg * 0.28f
+                val right = Vec3(cos(yaw), 0f, -sin(yaw)) * (w / 2)
+                val up = Vec3(0f, hh / 2, 0f)
+                val back = Vec3(sin(yaw), 0f, cos(yaw)) * -0.12f
+                val k = coverCrop(w / hh, 2f / 3f)
+                mb.screenQuad(c - right - up, c + right - up, c + right + up, c - right + up, Mat.SIDE_SCREEN, k[0], k[1], k[2], k[3])
+                val r2 = right * 1.05f
+                val u2 = up * 1.03f
+                mb.quad(c + back - r2 - u2, c + back + r2 - u2, c + back + r2 + u2, c + back - r2 + u2, black)
+                mb.box(c.x - post / 2, 0f, c.z - 0.6f - post, c.x + post / 2, top, c.z - 0.6f, black, ao = 0f)
+            }
+        }
+        // Line-array melengkung.
+        val n = if (s > 0.8f) 9 else 6
+        val bh = min(0.42f * s, (top - h) * 0.5f / n)
+        for (sg in listOf(-1f, 1f)) {
+            val x = st.cx + sg * (st.width / 2 + 0.75f * s)
+            for (i in 0 until n) {
+                val back = 0.028f * i * i * bh
+                val y = top - 0.5f * s - i * bh
+                mb.box(x - 0.56f * s, y - bh * 0.92f, st.z1 - 0.2f - back, x + 0.56f * s, y, st.z1 + 0.42f * s - back, black, ao = 0f, bottom = true)
+            }
+        }
+        // Lampu gerak di truss depan dengan berkas mengipas ke atas penonton.
+        val count = if (st.width > 14f) 16 else if (st.width > 8f) 11 else 7
+        val reach = worldSpan * (if (interior != null) 0.42f else 0.5f)
+        for (i in 0 until count) {
+            val k = i / (count - 1f) * 2f - 1f
+            val head = Vec3(st.cx + k * (st.width / 2 - 0.6f), top - 0.3f * s, zf + 0.3f)
+            val el = 0.20f + 0.16f * (1f - kotlin.math.abs(k)) + (if (i % 2 == 1) 0.06f else 0f) + (if (interior == null) 0.22f else 0f)
+            val yaw = k * 0.95f
+            val d = Vec3(sin(yaw) * cos(el), sin(el), cos(yaw) * cos(el))
+            val color = when {
+                kotlin.math.abs(k) < 0.16f -> beamAmber
+                i % 5 == 1 -> theme.hot
+                else -> beamWhite
+            }
+            val len = clipBeam(head, d, reach)
+            beams.lightCone(head, head + d * len, 0.13f * s, 0.13f * s + len * 0.05f, color)
+            val q = 0.16f * s
+            mb.box(head.x - q, head.y - q * 0.4f, head.z - q * 2.2f, head.x + q, head.y + q * 1.8f, head.z - q * 0.3f, black, ao = 0f, bottom = true)
+            mb.sphere(head.x, head.y, head.z, q * 0.95f, q * 0.95f, q * 0.95f, 6, 10, Rgb.hex(0xF4F7FF).mix(color, 0.25f), emissive = 1f)
+        }
+        // Sorot warna dari truss belakang ke lantai panggung.
+        for (i in 0 until 6) {
+            val k = i / 5f * 2f - 1f
+            val a = Vec3(st.cx + k * st.width * 0.40f, top - 0.3f * s, zb + 0.9f * s)
+            beams.lightCone(a, Vec3(st.cx + k * st.width * 0.26f, h, st.z1 - 0.8f * s), 0.10f * s, 0.75f * s, (if (i % 2 == 0) theme.hot else theme.mid) * 0.6f)
+        }
+        // Podium drum dan ampli.
+        val e = s.coerceIn(0.8f, 1.35f)
+        val dz = st.z0 + max(1.9f, st.depth * 0.34f)
+        mb.box(st.cx - 1.5f * e, h, dz - 1.15f * e, st.cx + 1.5f * e, h + 0.44f * e, dz + 1.15f * e, black)
+        mb.box(st.cx - 1.5f * e, h + 0.38f * e, dz + 1.15f * e, st.cx + 1.5f * e, h + 0.43f * e, dz + 1.17f * e, theme.sun, emissive = 1f, ao = 0f)
+        mb.cylinder(st.cx, dz + 0.3f * e, 0.42f * e, h + 0.44f * e, h + 1.05f * e, 14, Rgb.hex(0x7A1C22))
+        for (sg in listOf(-1f, 1f)) for (j in 0 until 2) {
+            val ax = st.cx + sg * (2.3f + j) * e
+            if (kotlin.math.abs(ax - st.cx) > st.width / 2 - 0.9f) continue
+            mb.box(ax - 0.4f * e, h, dz - 0.3f * e, ax + 0.4f * e, h + 1.1f * e, dz + 0.15f * e, Rgb.hex(0x1E1D22))
+        }
+    }
+
+    /** Rig panggung 360°: silinder LED menggantung, cincin truss, dan berkas ke segala arah. */
+    private fun liveRound(mb: MeshBuilder, beams: MeshBuilder, c: Vec3, r: Float, h: Float) {
+        val tau = (2 * PI).toFloat()
+        mb.cylinder(c.x, c.z, r + 0.04f, h - 0.07f, h, 48, theme.sun, emissive = 1f, cap = false)
+        // Lis LED di muka panggung: dari bawah, dinding panggung tidak lagi hitam polos.
+        mb.cylinder(c.x, c.z, r + 0.03f, h * 0.62f, h - 0.12f, 48, theme.deep * 0.7f, top = theme.mid, emissive = 0.55f, cap = false)
+        val y0 = h + 6.5f
+        val y1 = h + 12f
+        val outer = r * 0.82f
+        val inner = outer * 0.965f
+        val n = 48
+        fun p(rad: Float, a: Float, y: Float) = Vec3(c.x + cos(a) * rad, y, c.z + sin(a) * rad)
+        for (i in 0 until n) {
+            val a0 = tau * i / n
+            val a1 = tau * (i + 1) / n
+            val u0 = (1f - (i + 1f) / n) * 4f + 0.5f
+            val u1 = (1f - i.toFloat() / n) * 4f + 0.5f
+            mb.screenQuad(p(outer, a1, y0), p(outer, a0, y0), p(outer, a0, y1), p(outer, a1, y1), Mat.SCREEN, u0, 0.2f, u1, 0.8f)
+            // Sisi dalam dibalik supaya teksnya terbaca dari bawah layar.
+            mb.screenQuad(p(inner, a0, y0), p(inner, a1, y0), p(inner, a1, y1), p(inner, a0, y1), Mat.SCREEN, 1f - u1, 0.2f, 1f - u0, 0.8f)
+        }
+        mb.ellipseBand(outer, outer, y1 - 0.02f, outer, outer, y1 + 0.8f, 0f, tau, n, black, cx = c.x, cz = c.z)
+        mb.ellipseBand(outer, outer, y0 - 0.6f, outer, outer, y0 + 0.02f, 0f, tau, n, black, cx = c.x, cz = c.z)
+        // Celah antara layar luar dan dalam ditutup supaya sisi belakang layar tidak terlihat dari bawah.
+        mb.ellipseBand(outer, outer, y0 - 0.1f, inner, inner, y0 + 0.03f, 0f, tau, n, black, cx = c.x, cz = c.z)
+        mb.ellipseBand(inner, inner, y1 - 0.03f, outer, outer, y1 + 0.2f, 0f, tau, n, black, cx = c.x, cz = c.z)
+        for (i in 0 until 24) {
+            val a = tau * i / 24
+            val el = if (i % 2 == 1) 0.55f else 0.30f
+            val d = Vec3(cos(a) * cos(el), sin(el), sin(a) * cos(el))
+            val head = p(outer + 0.4f, a, y1 + 0.2f)
+            val len = worldSpan * 0.42f
+            beams.lightCone(head, head + d * len, 0.2f, 0.2f + len * 0.05f, if (i % 3 != 0) beamWhite else theme.hot)
+        }
+        for (i in 0 until 8) {
+            val a = tau * (i + 0.5f) / 8
+            beams.lightCone(p(outer, a, y0 - 0.4f), p(r * 0.3f, a, h), 0.15f, 1.2f, (if (i % 2 == 0) theme.mid else theme.hot) * 0.6f)
+        }
+        stageGlows += StageGlow(Vec3(c.x, (y0 + y1) / 2f, c.z), r * 1.6f)
+    }
+
+    /** Potongan gambar [imageAspect] agar menutupi panel [panelAspect] tanpa gepeng: u0, v0, u1, v1. */
+    private fun coverCrop(panelAspect: Float, imageAspect: Float): FloatArray = if (panelAspect > imageAspect) {
+        val k = (1f - imageAspect / panelAspect) / 2f
+        floatArrayOf(0f, k, 1f, 1f - k)
+    } else {
+        val k = (1f - panelAspect / imageAspect) / 2f
+        floatArrayOf(k, 0f, 1f - k, 1f)
     }
 
     /** Rangka truss, layar LED, speaker line-array, lampu, dan sorot cahaya untuk panggung ujung. */
@@ -882,7 +1139,9 @@ class VenueModel(
         /** Kursi lain yang ikut dipilih (pilih banyak kursi sekaligus). */
         val selectedSeatIds: Set<String> = emptySet(),
         /** Untuk render foto: lantai zona tanpa warna status (status ditampilkan lapisan UI). */
-        val neutral: Boolean = false
+        val neutral: Boolean = false,
+        /** Pandangan dari kursi: kursi dan lantai berwarna bahan aslinya, tanpa warna status. */
+        val immersive: Boolean = false
     )
 
     /** Lantai zona berwarna status (lantai berdiri, meja, dan alas tribun mangkuk tidak perlu). */
@@ -892,13 +1151,15 @@ class VenueModel(
             val rect = s.floor ?: return@forEach
             if (s.kind == SectionKind.RAKED_RECT) return@forEach
             val y = if (layout.family == VenueFamily.COASTAL_BEACH_CLUB) 0.56f else 0.09f
-            if (!state.neutral) mb.flat(rect.x0, rect.z0, rect.x1, rect.z1, y, zoneColor(s, state))
+            // Kursi lantai membawa warna statusnya sendiri, seperti tribun.
+            if (!state.neutral && s.kind != SectionKind.SEATED_FLOOR) mb.flat(rect.x0, rect.z0, rect.x1, rect.z1, y, if (state.immersive) EventFloor else zoneColor(s, state))
             // Bingkai pembatas (barikade) di tepi zona.
             val e = 0.12f
-            mb.box(rect.x0, y, rect.z0, rect.x1, y + 1.05f, rect.z0 + e, Palette.Steel, ao = 0f)
-            mb.box(rect.x0, y, rect.z1 - e, rect.x1, y + 1.05f, rect.z1, Palette.Steel, ao = 0f)
-            mb.box(rect.x0, y, rect.z0, rect.x0 + e, y + 1.05f, rect.z1, Palette.Steel, ao = 0f)
-            mb.box(rect.x1 - e, y, rect.z0, rect.x1, y + 1.05f, rect.z1, Palette.Steel, ao = 0f)
+            val steel = if (liveShow) Barricade else Palette.Steel
+            mb.box(rect.x0, y, rect.z0, rect.x1, y + 1.05f, rect.z0 + e, steel, ao = 0f)
+            mb.box(rect.x0, y, rect.z1 - e, rect.x1, y + 1.05f, rect.z1, steel, ao = 0f)
+            mb.box(rect.x0, y, rect.z0, rect.x0 + e, y + 1.05f, rect.z1, steel, ao = 0f)
+            mb.box(rect.x1 - e, y, rect.z0, rect.x1, y + 1.05f, rect.z1, steel, ao = 0f)
         }
         return mb.toArray()
     }
@@ -913,6 +1174,11 @@ class VenueModel(
 
     private companion object {
         val FloorBase = Rgb.hex(0x2F3A3E)
+        /** Lantai pelindung acara yang menutup lapangan. */
+        val EventFloor = Rgb.hex(0x4A494E)
+        val Barricade = Rgb.hex(0x5C6068)
+        /** Kain kursi abu-abu kebiruan saat dilihat dari kursi. */
+        val SeatFabric = Rgb.hex(0x7C8799)
     }
 
     /** Semua kursi dengan warna sesuai status. */
@@ -924,6 +1190,7 @@ class VenueModel(
             val cat = slot.categoryId?.let { id -> layout.sections[id]?.category }
             val color = when {
                 slot.closed -> Palette.Closed
+                state.immersive -> SeatFabric * (0.92f + 0.16f * ((batch.count * 37 % 11) / 10f))
                 cat == null -> Palette.HouseSeat
                 state.focusCategoryId == cat.id && cat.seats.isNotEmpty() -> {
                     val seat = slot.dataSeatId?.let { dataSeats[it] }
@@ -948,14 +1215,19 @@ class VenueModel(
 
     /** Penonton berdiri di zona lantai dan meja di zona meja/sesi. */
     fun crowd(): Pair<InstanceBatch, InstanceBatch> {
-        val people = InstanceBatch(Templates.person)
-        val tables = InstanceBatch(Templates.table)
+        val people = InstanceBatch(if (liveShow) HeroTemplates.crowd else Templates.person)
+        val tables = InstanceBatch(if (liveShow) HeroTemplates.table else Templates.table)
         val r = Random(layout.concert.id.hashCode().toLong() * 31)
-        val clothes = listOf(
+        val clothes = if (liveShow) listOf(
+            Rgb.hex(0x1E1E24), Rgb.hex(0x2B3A52), Rgb.hex(0x5E2630), Rgb.hex(0xB9B2A2), Rgb.hex(0x17332F),
+            Rgb.hex(0x24242B), Rgb.hex(0x55585E), Rgb.hex(0x8A4A22)
+        ) else listOf(
             Rgb.hex(0x2B2A33), Rgb.hex(0x3E5C76), Rgb.hex(0x8C3B3B), Rgb.hex(0xF2E8CF), Rgb.hex(0x0B3D3B),
             Rgb.hex(0xE07A2E), Rgb.hex(0x6B6F73), Rgb.hex(0xF4F1EA)
         )
         val baseY = if (layout.family == VenueFamily.COASTAL_BEACH_CLUB) 0.56f else 0.09f
+        // Mode 3D: orang tidak saling menembus. Ekspor ke Blender punya penyaring sendiri (`pov_render.py`).
+        val apart = if (liveShow) Spacing(0.54f) else null
         // Jangan menaruh orang tepat di titik POV zona (kepala menutupi kamera).
         val povSpots = layout.sections.values.map { it.povPoint }
         fun clearOfPov(p: Vec3) = povSpots.none { q ->
@@ -969,9 +1241,16 @@ class VenueModel(
                 SectionKind.FLOOR -> {
                     val density = if (s.category.isSoldOut) 1.1f else 0.75f
                     val n = (rect.width * rect.depth * density).toInt().coerceIn(10, 4500)
+                    fun spot() = Vec3(lerpF(rect.x0 + 0.4f, rect.x1 - 0.4f, r.nextFloat()), baseY, lerpF(rect.z0 + 0.4f, rect.z1 - 0.4f, r.nextFloat()))
                     repeat(n) {
-                        val p = Vec3(lerpF(rect.x0 + 0.4f, rect.x1 - 0.4f, r.nextFloat()), baseY, lerpF(rect.z0 + 0.4f, rect.z1 - 0.4f, r.nextFloat()))
-                        if (!clearOfPov(p)) return@repeat
+                        var p = spot()
+                        if (apart != null) {
+                            var left = 6
+                            while (!clearOfPov(p) || layout.onStage(p, 0.35f) || !apart.claim(p)) {
+                                if (left-- == 0) return@repeat
+                                p = spot()
+                            }
+                        } else if (!clearOfPov(p)) return@repeat
                         val yaw = VenueLayout.yawFacing((layout.stageFocus - p).let { Vec3(it.x, 0f, it.z) }.normalized()) + (r.nextFloat() - 0.5f) * 0.6f
                         people.add(p, yaw, clothes[r.nextInt(clothes.size)], 0.9f + r.nextFloat() * 0.2f)
                     }
@@ -986,6 +1265,14 @@ class VenueModel(
                     }
                 }
                 else -> Unit
+            }
+        }
+        if (liveShow && layout.stageConfig != StageConfig.STAGE_360) {
+            layout.stageRects.forEachIndexed { i, st ->
+                if (layout.stageConfig == StageConfig.CATWALK_B_STAGE && i == 1) return@forEachIndexed
+                for ((k, f) in listOf(-0.24f to 0.62f, 0f to 0.74f, 0.24f to 0.62f)) {
+                    people.add(Vec3(st.cx + k * st.width, layout.stageHeight, st.z0 + st.depth * f), PI.toFloat(), Rgb.hex(0x1B1B22), InstanceBatch.PERFORMER_SCALE)
+                }
             }
         }
         return people to tables

@@ -398,8 +398,10 @@ def mesh_from_tris(name, data, with_tint=False, smooth=True):
     return obj
 
 
-def instancer(name, template_obj, inst, mat):
-    """Titik instance (x,y,z,yaw,r,g,b,scale) + Geometry Nodes 'Instance on Points'."""
+def instancer(name, template_obj, inst, mat, warna=None):
+    """Titik instance (x,y,z,yaw,r,g,b,scale) + Geometry Nodes 'Instance on Points'.
+
+    [warna]: atribut warna linear tambahan per titik, nama -> larik (n, 3); "inst_col" menggantikan kolom r,g,b."""
     n = len(inst) // 8
     if n == 0:
         return None
@@ -414,7 +416,9 @@ def instancer(name, template_obj, inst, mat):
     mesh.attributes.new("scl", "FLOAT", "POINT").data.foreach_set("value", a[:, 7].astype(np.float32))
     ic = np.ones((n, 4), dtype=np.float32)
     ic[:, :3] = srgb_to_linear(a[:, 4:7])
-    mesh.attributes.new("inst_col", "FLOAT_COLOR", "POINT").data.foreach_set("color", ic.ravel())
+    for k, v in {"inst_col": ic[:, :3], **(warna or {})}.items():
+        ic[:, :3] = v
+        mesh.attributes.new(k, "FLOAT_COLOR", "POINT").data.foreach_set("color", ic.ravel())
     obj = bpy.data.objects.new(name, mesh)
     bpy.context.scene.collection.objects.link(obj)
     INSTANCERS.append((obj, pts.copy(), {"person": 0.9, "seat": 0.45, "table": 0.0}.get(name, 0.0)))

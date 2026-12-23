@@ -51,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -298,6 +299,8 @@ fun VenuePhotoContent(
         modifier = Modifier
             .fillMaxSize()
             .background(DeepTealDark)
+            // Foto dan panorama digambar lebih besar dari layarnya; jangan sampai menutupi status bar.
+            .clipToBounds()
             .onSizeChanged { viewSize = it }
     ) {
         if (overview == null) {
@@ -469,17 +472,9 @@ fun VenuePhotoContent(
             }
         }
 
-        if (step == PhotoStep.VIEW) {
-            Column(
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 68.dp, end = 16.dp),
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                GlassPill("Geser untuk melihat 360°")
-                GlassPill(if (focusSeat != null) "Foto dari titik acuan zona" else "Foto 360° dari zona")
-                if (focusSeat?.isRestrictedView == true || selectedCat?.isRestrictedView == true) {
-                    GlassPill("Pandangan terbatas", fg = RestrictedViewAmber)
-                }
+        if (step == PhotoStep.VIEW && (focusSeat?.isRestrictedView == true || selectedCat?.isRestrictedView == true)) {
+            Box(modifier = Modifier.align(Alignment.TopEnd).padding(top = 68.dp, end = 16.dp)) {
+                GlassPill("Pandangan terbatas", fg = RestrictedViewAmber)
             }
         }
 
@@ -517,9 +512,11 @@ private fun PanoramaLayer(path: String, modifier: Modifier) {
     var yaw by remember(path) { mutableFloatStateOf(-0.9f) }
     var pitch by remember(path) { mutableFloatStateOf(0.05f) }
     var fov by remember(path) { mutableFloatStateOf(105f) }
-    val bitmap by produceState<android.graphics.Bitmap?>(null, path) {
-        value = withContext(Dispatchers.IO) { VenuePhotos.bitmap(context, path, maxWidth = 4096) }
+    // first = selesai dimuat; second = gambar panorama (null bila berkas tidak ada atau gagal dibaca).
+    val load by produceState<Pair<Boolean, android.graphics.Bitmap?>>(false to null, path) {
+        value = true to withContext(Dispatchers.IO) { VenuePhotos.bitmap(context, path, maxWidth = 4096) }
     }
+    val bitmap = load.second
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, glView) {
         val view = glView
@@ -571,7 +568,24 @@ private fun PanoramaLayer(path: String, modifier: Modifier) {
                     }
                 }
         )
-        if (bitmap == null) CircularProgressIndicator(color = VibrantOrange, modifier = Modifier.align(Alignment.Center))
+        when {
+            bitmap != null -> Unit
+            !load.first -> CircularProgressIndicator(color = VibrantOrange, modifier = Modifier.align(Alignment.Center))
+            else -> PreviewUnavailable(Modifier.align(Alignment.Center))
+        }
+    }
+}
+
+/** Pengganti tampilan pandangan bila gambar panoramanya tidak tersedia. */
+@Composable
+private fun PreviewUnavailable(modifier: Modifier = Modifier) {
+    Column(modifier = modifier.padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("Preview tidak tersedia", style = MaterialTheme.typography.titleMedium, color = CreamBackground)
+        Text(
+            "Pandangan dari zona ini belum bisa ditampilkan.",
+            style = MaterialTheme.typography.bodySmall,
+            color = CreamBackground.copy(alpha = 0.75f)
+        )
     }
 }
 
@@ -719,7 +733,7 @@ private fun GlassCircleButton(onClick: () -> Unit, content: @Composable () -> Un
 }
 
 @Composable
-private fun GlassPill(text: String, fg: Color = CreamBackground) {
+private fun GlassPill(text: String, fg: Color) {
     Surface(shape = RoundedCornerShape(50), color = Glass, border = BorderStroke(1.dp, GlassBorder)) {
         Text(text, style = MaterialTheme.typography.labelMedium, color = fg, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
     }
