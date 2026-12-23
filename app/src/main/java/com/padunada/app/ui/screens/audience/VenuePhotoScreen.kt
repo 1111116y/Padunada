@@ -472,17 +472,9 @@ fun VenuePhotoContent(
             }
         }
 
-        if (step == PhotoStep.VIEW) {
-            Column(
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 68.dp, end = 16.dp),
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                GlassPill("Geser untuk melihat 360°")
-                GlassPill(if (focusSeat != null) "Foto dari titik acuan zona" else "Foto 360° dari zona")
-                if (focusSeat?.isRestrictedView == true || selectedCat?.isRestrictedView == true) {
-                    GlassPill("Pandangan terbatas", fg = RestrictedViewAmber)
-                }
+        if (step == PhotoStep.VIEW && (focusSeat?.isRestrictedView == true || selectedCat?.isRestrictedView == true)) {
+            Box(modifier = Modifier.align(Alignment.TopEnd).padding(top = 68.dp, end = 16.dp)) {
+                GlassPill("Pandangan terbatas", fg = RestrictedViewAmber)
             }
         }
 
@@ -741,7 +733,7 @@ private fun GlassCircleButton(onClick: () -> Unit, content: @Composable () -> Un
 }
 
 @Composable
-private fun GlassPill(text: String, fg: Color = CreamBackground) {
+private fun GlassPill(text: String, fg: Color) {
     Surface(shape = RoundedCornerShape(50), color = Glass, border = BorderStroke(1.dp, GlassBorder)) {
         Text(text, style = MaterialTheme.typography.labelMedium, color = fg, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
     }
