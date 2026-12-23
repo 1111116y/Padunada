@@ -131,8 +131,8 @@ def backdrop(w, h, th, seed, sun=(0.5, 0.52), sun_r=0.24, motif="sun"):
     return np.clip(img, 0, 1)
 
 
-def put_text(img, text, box, color="#FFFFFF", weight=850, glow=None, tracking=0.03):
-    """Teks satu/dua baris mengisi kotak (x0,y0,x1,y1 relatif), dengan pendar halus."""
+def put_text(img, text, box, color="#FFFFFF", weight=850, glow=None, tracking=0.03, shade=0.0):
+    """Teks satu/dua baris mengisi kotak (x0,y0,x1,y1 relatif); [shade] menggelapkan latar di belakang huruf supaya terbaca."""
     im = Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8))
     w, h = im.size
     x0, y0, x1, y1 = box[0] * w, box[1] * h, box[2] * w, box[3] * h
@@ -154,6 +154,10 @@ def put_text(img, text, box, color="#FFFFFF", weight=850, glow=None, tracking=0.
         for ch in s:
             d.text((x, cy + i * lh), ch, font=f, fill=255, anchor="lm")
             x += f.getlength(ch) + tracking * size
+    if shade:
+        g = sum(np.asarray(layer.filter(ImageFilter.GaussianBlur(size * r)), np.float32) / 255 for r in (0.10, 0.30, 0.65))
+        k = 1 - shade * np.clip(g * 0.85, 0, 1)[..., None]
+        im = Image.fromarray((np.asarray(im, np.float32) * k).astype(np.uint8))
     if glow:
         g = layer.filter(ImageFilter.GaussianBlur(size * 0.16))
         im = Image.composite(Image.new("RGB", im.size, glow), im, g.point(lambda p: int(p * 0.55)))
@@ -169,12 +173,12 @@ def make(cid, th, out):
     seed = sum(map(ord, cid))
     motif = th.get("motif", "sun")
     main = backdrop(1920, 1080, th, seed, motif=motif)
-    main = put_text(main, th["main"], (0.07, 0.3, 0.93, 0.72), glow=th["deep"])
+    main = put_text(main, th["main"], (0.07, 0.3, 0.93, 0.72), glow=th["deep"], shade=0.62)
     if th.get("sub"):
-        main = put_text(main, th["sub"], (0.2, 0.735, 0.8, 0.79), weight=600, tracking=0.22)
+        main = put_text(main, th["sub"], (0.2, 0.735, 0.8, 0.79), weight=600, tracking=0.22, shade=0.6)
     save(main, os.path.join(out, f"{cid}_main.png"))
     side = backdrop(720, 1080, th, seed + 9, sun=(0.5, 0.56), sun_r=0.2, motif=motif)
-    side = put_text(side, th["main"], (0.09, 0.05, 0.91, 0.25))
+    side = put_text(side, th["main"], (0.09, 0.05, 0.91, 0.25), shade=0.45)
     save(side, os.path.join(out, f"{cid}_side.png"))
     # Pita LED tribun: satu ubin yang diulang keliling.
     w, h = 4096, 128

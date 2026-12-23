@@ -85,18 +85,22 @@ out vec3 vColor;
 out vec3 vNormal;
 out float vEmissive;
 out float vMaterial;
+out vec3 vTint;
 out vec3 vWorld;
 out vec4 vLightPos;
 void main() {
     vec3 p = aPos;
     vec3 n = aNormal;
     vec3 col = aColor;
+    vTint = vec3(0.0);
     if (uInstanced == 1) {
         float c = cos(iPosYaw.w);
         float s = sin(iPosYaw.w);
         p = vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z) * iColorScale.w + iPosYaw.xyz;
         n = vec3(c * n.x + s * n.z, n.y, -s * n.x + c * n.z);
-        if (abs(aColor.r - aColor.g) < 0.003 && abs(aColor.g - aColor.b) < 0.003 && aColor.r > 0.5) col = iColorScale.rgb * aColor.r;
+        vTint = iColorScale.rgb;
+        // Orang bertekstur (bahan 10) menyimpan koordinat atlas di warna, jadi tidak diwarnai di sini.
+        if (aMaterial < 9.5 && abs(aColor.r - aColor.g) < 0.003 && abs(aColor.g - aColor.b) < 0.003 && aColor.r > 0.5) col = iColorScale.rgb * aColor.r;
     }
     vColor = col;
     vNormal = n;
@@ -120,6 +124,7 @@ in vec3 vColor;
 in vec3 vNormal;
 in float vEmissive;
 in float vMaterial;
+in vec3 vTint;
 in vec3 vWorld;
 in vec4 vLightPos;
 uniform vec3 uEye;
@@ -133,6 +138,7 @@ uniform sampler2DShadow uShadowMap;
 uniform sampler2D uScreenTex;
 uniform sampler2D uSideTex;
 uniform sampler2D uRibbonTex;
+uniform sampler2D uPeopleTex;
 uniform vec3 uRibbonY;
 uniform float uRibbonRepeat;
 uniform vec4 uBowl;
@@ -187,7 +193,11 @@ void main() {
         vec3 base = toLinear(vColor);
         // Butiran halus tidak terlihat dari jauh, jadi hanya dihitung di dekat kamera.
         float fine = 1.0 - smoothstep(30.0, 55.0, dist);
-        if (mat == 1) {
+        if (mat == 10) {
+            // Penonton: foto wajah dan pakaian dari atlas, ditambah warna atasan per orang sebanyak alfanya.
+            vec4 look = texture(uPeopleTex, vColor.rg);
+            base = (toLinear(look.rgb) + toLinear(vTint) * look.a * 1.5) * mix(0.35, 1.0, vColor.b);
+        } else if (mat == 1) {
             float t = fine > 0.0 ? mix(0.5, vnoise(uvw * 5.0) * 0.55 + vnoise(uvw * 21.0) * 0.45, fine) : 0.5;
             base *= 0.80 + 0.32 * t;
             // Beton dan kain pucat tampak abu-abu, bukan putih, di bawah lampu konser.
@@ -228,7 +238,7 @@ void main() {
 
         // Cahaya panggung berwarna: kuat di dekat panggung, melembut ke tribun.
         vec3 spec = vec3(0.0);
-        float gloss = mat == 3 ? 0.45 : (mat == 4 ? 0.9 : (mat == 5 ? 1.2 : 0.10));
+        float gloss = mat == 3 ? 0.45 : (mat == 4 ? 0.9 : (mat == 5 ? 1.2 : (mat == 10 ? 0.035 : 0.10)));
         float shin = mat == 3 ? 36.0 : (mat >= 4 && mat < 6 ? 110.0 : 14.0);
         for (int i = 0; i < uStageCount; i++) {
             vec3 d = uStagePos[i] - vWorld;

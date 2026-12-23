@@ -212,9 +212,17 @@ class Venue3DSceneTest {
                 assertTrue("orang $i: tinggi ${y.max()}", y.max() in 1.5f..2.2f)
                 assertTrue("orang $i: telapak ${y.min()}", y.min() > -0.02f)
                 assertTrue("orang $i: lebar badan", mesh.indices.step(s).all { abs(mesh[it]) < 0.9f && abs(mesh[it + 2]) < 0.9f })
-                assertTrue("orang $i: bagian yang diwarnai per orang", mesh.indices.step(s).any { mesh[it + 6] == mesh[it + 7] && mesh[it + 7] == mesh[it + 8] && mesh[it + 6] > 0.5f })
             }
+            // Yang dekat dan sedang bertekstur (r, g = koordinat atlas), yang jauh cukup warna titik.
+            listOf(who.near, who.mid).forEach { mesh ->
+                val textured = mesh.indices.step(s).filter { mesh[it + 10] == PeopleAsset.TEXTURED.toFloat() }
+                assertTrue("orang $i: tubuhnya bertekstur", textured.size > mesh.size / s * 0.9f)
+                assertTrue("orang $i: koordinat atlas", textured.all { mesh[it + 6] in 0f..1f && mesh[it + 7] in 0f..1f } && textured.map { mesh[it + 6] }.distinct().size > 100)
+            }
+            assertTrue("orang $i: tingkat jauh tanpa tekstur", who.far.indices.step(s).none { who.far[it + 10] == PeopleAsset.TEXTURED.toFloat() })
         }
+        assertTrue("sebagian baju berwarna beda-beda", people.count { p -> p.far.indices.step(s).any { p.far[it + 6] == p.far[it + 7] && p.far[it + 7] == p.far[it + 8] && p.far[it + 6] > 0.5f } } >= 6)
+        assertTrue("atlas ada", java.io.File("src/main/assets/venues/people.webp").length() > 100_000)
         // Setiap penonton tetap ada tepat sekali, dan yang di dekat kamera memakai model rinci.
         val crowd = InstanceBatch(Templates.person)
         repeat(60) { crowd.add(Vec3(0f, 0.08f, -it.toFloat()), 0f, Rgb(0.2f, 0.2f, 0.2f), 1f) }
@@ -222,6 +230,13 @@ class Venue3DSceneTest {
         assertEquals(60, batches.sumOf { it.count })
         val near = people.map { it.near }.toSet()
         assertEquals(6, batches.filter { b -> near.any { it === b.template } }.sumOf { it.count })
+        // Orang yang sama tidak berdiri berdekatan, dan musisi hanya ada di panggung.
+        val chosen = PeopleAsset.casting(people, crowd.toArray())
+        chosen.toList().windowed(3).forEach { w -> assertEquals("berurutan: $w", 3, w.toSet().size) }
+        assertTrue(chosen.none { it >= 21 })
+        val stage = InstanceBatch(Templates.person)
+        repeat(3) { stage.add(Vec3(it * 2f, 1f, 0f), 0f, Rgb(0.1f, 0.1f, 0.1f), InstanceBatch.PERFORMER_SCALE) }
+        assertEquals(setOf(20, 21, 22), PeopleAsset.casting(people, stage.toArray()).toSet())
     }
 
     /** Penonton mode 3D tidak saling menembus, dan tidak berdiri di dalam panggung, catwalk, atau B-stage. */

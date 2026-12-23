@@ -52,7 +52,9 @@ class ShowScene(
     /** Tingkat tribun mangkuk; kosong untuk venue tanpa mangkuk (tanpa pita LED dan kolam cahaya). */
     val tiers: List<BowlTier>,
     /** Batas dinding ruang tertutup; null untuk venue terbuka. */
-    val room: FloorRect? = null
+    val room: FloorRect? = null,
+    /** Atlas wajah dan pakaian penonton (PeopleAsset); null bila aset orang tidak ada. */
+    val people: Bitmap? = null
 )
 
 class DynamicScene(
@@ -89,7 +91,7 @@ class VenueRenderer : GLSurfaceView.Renderer {
     private var show: ShowScene? = null
     private var center = Vec3(0f, 0f, 0f)
     private var radius = 100f
-    private val textures = IntArray(3)
+    private val textures = IntArray(4)
     private var depthProgram = 0
     private var skyProgram = 0
     private var width = 1f
@@ -150,11 +152,12 @@ class VenueRenderer : GLSurfaceView.Renderer {
             show = s.show
             center = s.shadowCenter
             radius = s.shadowRadius
-            if (textures[0] != 0) GLES30.glDeleteTextures(3, textures, 0)
-            GLES30.glGenTextures(3, textures, 0)
+            if (textures[0] != 0) GLES30.glDeleteTextures(textures.size, textures, 0)
+            GLES30.glGenTextures(textures.size, textures, 0)
             uploadTexture(textures[0], s.show.screen, GLES30.GL_REPEAT)
             uploadTexture(textures[1], s.show.side, GLES30.GL_CLAMP_TO_EDGE)
             uploadTexture(textures[2], s.show.ribbon, GLES30.GL_REPEAT)
+            s.show.people?.let { uploadTexture(textures[3], it, GLES30.GL_CLAMP_TO_EDGE) }
             computeLightMatrix(s.shadowCenter, s.shadowRadius)
             shadowDirty = true
         }
@@ -205,7 +208,7 @@ class VenueRenderer : GLSurfaceView.Renderer {
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, shadowTex)
         GLES30.glUniform1i(u(program, "uShadowMap"), 1)
-        listOf("uScreenTex", "uSideTex", "uRibbonTex").forEachIndexed { i, name ->
+        listOf("uScreenTex", "uSideTex", "uRibbonTex", "uPeopleTex").forEachIndexed { i, name ->
             GLES30.glActiveTexture(GLES30.GL_TEXTURE2 + i)
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textures[i])
             GLES30.glUniform1i(u(program, name), 2 + i)

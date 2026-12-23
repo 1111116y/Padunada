@@ -69,17 +69,18 @@ Pemandangan 360° dari kursi (`pano_<id>.webp`) dirender terpisah dengan suasana
 pita LED di tribun, berkas lampu, kabut, kursi dan lantai bertekstur, serta penonton nyata. `overview`,
 `zone_*`, dan `meta.json` tidak berubah karena posisi matanya memakai `panoEye` dari `meta.json`.
 
-1. **Pustaka penonton** (sekali saja, ±5 menit). Unduh "Human Base Meshes" dari Blender Studio (CC0 / domain
-   publik) di https://download.blender.org/demo/asset-bundles/human-base-meshes/ lalu:
+1. **Pustaka penonton** (sekali saja, ±5 menit). Sumbernya `Penonton.blend` milik pemilik proyek, berisi sepuluh
+   tokoh (Luna, Rara, Kiki, Mika, Nala, Vee, Jo, Al, Bayu, Rio). Berkas itu tidak disimpan di repo.
 
    ```
    blender --background --factory-startup --disable-autoexec --python tools/blender/pov_people.py -- \
-     --bundle <human_base_meshes_bundle.blend> --out tools/blender/out/people.blend [--only p1,w2] [--preview <folder>]
+     --sumber <Penonton.blend> --out tools/blender/out/people.blend [--only luna,al2]
    ```
 
-   Skrip ini membuat 13 orang dari dua tubuh dasar: rangka dan pose konser, pakaian dari simulasi kain, rambut
-   helai demi helai, hijab, dan ponsel. Daftarnya ada di `ORANG`. Berkas unduhan dan `people.blend` tidak disimpan
-   di repo. Untuk mempercepat, jalankan beberapa proses dengan `--only` lalu satukan dengan `--merge`.
+   Skrip ini membentuk ulang tiap tokoh menjadi badan perempuan atau laki-laki, merapikan pakaiannya, memberi rambut
+   helai atau kerudung (`pov_hair.py`), lalu membuat 24 penonton dan 2 musisi dalam pose berbeda. Daftarnya ada di
+   `ORANG`. `people.blend` tidak disimpan di repo. Untuk mempercepat, jalankan beberapa proses dengan `--only` lalu
+   satukan dengan `--merge`.
 
 2. **Render** semua konser (±2 menit per zona di Intel Arc; zona yang sudah selesai dilewati):
 
@@ -98,10 +99,14 @@ Berkas pendukung:
   (tes `ledImagesMatchTheConcertTitles`).
 - `pov_themes.json` menyimpan warna tiap konser. Warna yang sama dipakai mode 3D lewat `ShowThemes`
   (`ShowLook.kt`), jadi ubah keduanya bersamaan.
-- `people_export.py` meringankan pustaka penonton menjadi `assets/venues/people.pvp` untuk mode 3D
-  (tiga tingkat rincian per orang):
+- `people_export.py` meringankan pustaka penonton untuk mode 3D: bentuk tiap orang dalam tiga tingkat rincian
+  (`assets/venues/people.pvp`) dan atlas wajah serta pakaiannya (`assets/venues/people.webp`). Tahap pertama bisa dibagi
+  ke beberapa proses dengan `--only`:
 
   ```
   blender --background --factory-startup --disable-autoexec --python tools/blender/people_export.py -- \
-    --people tools/blender/out/people.blend --out app/src/main/assets/venues/people.pvp
+    --people tools/blender/out/people.blend --bagian <folder sementara>
+  python tools/blender/people_export.py --gabung <folder sementara> --out app/src/main/assets/venues
   ```
+
+  Nomor orang di `PeopleAsset.kt` mengikuti urutan `ORANG` di skrip ini, jadi ubah keduanya bersamaan.

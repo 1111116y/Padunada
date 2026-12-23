@@ -27,15 +27,15 @@ from mathutils import Euler, Matrix, Vector
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import photo_render as pr  # noqa: E402
-from pov_people import _bump, _math, _nodes, _noise, _scaled  # noqa: E402
+from pov_people import _bump, _math, _nodes, _noise, _scaled, srgb_lin  # noqa: E402
 
 MATTE, ROUGH, GRASS, GLOSSY, GLASS, WATER, FOLIAGE = range(7)
 MIST_FAR = 400.0
 
 # Per keluarga venue: L = jarak kabut (m), amb = warna kabut ruang, house = kuat lampu tribun, exp = eksposur.
 LOOK = {
-    "INDOOR_ARENA": dict(L=82, amb=(0.118, 0.095, 0.097), glow=1.0, house=1.0, exp=0.35, side=True),
-    "STADIUM": dict(L=190, amb=(0.085, 0.076, 0.098), glow=1.6, house=1.0, exp=0.35, side=True),
+    "INDOOR_ARENA": dict(L=82, amb=(0.080, 0.065, 0.068), glow=1.0, house=1.0, exp=0.35, side=True),
+    "STADIUM": dict(L=190, amb=(0.062, 0.056, 0.074), glow=1.6, house=1.0, exp=0.35, side=True),
     "HALL_CONVENTION": dict(L=75, amb=(0.120, 0.098, 0.105), glow=0.9, house=1.0, exp=0.35, side=True),
     "THEATER_AUDITORIUM": dict(L=60, amb=(0.085, 0.056, 0.054), glow=0.55, house=1.0, exp=0.45, side=False),
     "BALLROOM_HOTEL": dict(L=60, amb=(0.105, 0.075, 0.064), glow=0.5, house=1.0, exp=0.35, side=False),
@@ -1060,7 +1060,64 @@ def bowl_house_lights(tri, fam, kit, lights, beams, look):
         beams.append((src, src + d * ln, 0.32, ln * 0.52, (0.42, 0.37, 0.335)))
     # Isian lembut agar tribun jauh tetap terbaca seperti di video.
     span = float(np.abs(seats[:, 0]).max())
-    lights.append(("area", Vector((0, ytop + (3.2 if fam == "INDOOR_ARENA" else 26), 0)), Vector((0, 0, 0)), (15000 if fam == "INDOOR_ARENA" else 80000) * look["house"], (0.96, 0.88, 0.90), (span * 1.1, span * 0.8)))
+    lights.append(("area", Vector((0, ytop + (3.2 if fam == "INDOOR_ARENA" else 26), 0)), Vector((0, 0, 0)), (8000 if fam == "INDOOR_ARENA" else 42000) * look["house"], (0.96, 0.88, 0.90), (span * 1.1, span * 0.8)))
+
+
+def gugus(tri, jarak):
+    """Pusat kelompok segitiga yang berdekatan (benda kecil yang terpisah satu sama lain)."""
+    out = []
+    for c in tri[:, :, :3].mean(1):
+        for g in out:
+            if np.linalg.norm(g[0] / g[1] - c) < jarak:
+                g[0], g[1] = g[0] + c, g[1] + 1
+                break
+        else:
+            out.append([c.astype(float), 1])
+    return [Vector(g[0] / g[1]) for g in out]
+
+
+def lampu_gantung(kit, c, atap):
+    """Lampu kristal: dua cincin kuningan dengan deretan bohlam kecil."""
+    emas = (0.45, 0.33, 0.17)
+    kit.tube((c.x, atap, c.z), (c.x, c.y - 0.35, c.z), 0.018, (0.12, 0.10, 0.08), n=6)
+    kit.tube((c.x, c.y + 0.42, c.z), (c.x, c.y + 0.30, c.z), 0.05, emas, r1=0.12, n=12, caps=True)
+    for r, y, n in ((0.92, c.y, 24), (0.52, c.y - 0.28, 14)):
+        p = [Vector((c.x + r * math.cos(6.2832 * i / n), y, c.z + r * math.sin(6.2832 * i / n))) for i in range(n)]
+        for i, q in enumerate(p):
+            kit.tube(q, p[(i + 1) % n], 0.020, emas, n=6)
+            kit.tube(q + Vector((0, 0.03, 0)), q + Vector((0, 0.075, 0)), 0.018, (0.85, 0.80, 0.70), n=6)
+            kit.tube(q + Vector((0, 0.075, 0)), q + Vector((0, 0.150, 0)), 0.024, (1.0, 0.82, 0.56), em=1.5, r1=0.008, n=8, caps=True)
+            kit.tube(q, q - Vector((0, 0.10, 0)), 0.010, (0.9, 0.88, 0.84), r1=0.003, n=5)
+        for i in range(4):
+            kit.tube((c.x, c.y + 0.34, c.z), p[i * n // 4], 0.008, emas, n=5)
+
+
+def benda_bawaan(tri, fam, kit, atap):
+    """Ganti benda penanda peta yang terlalu sederhana untuk dilihat dekat; kembali: segitiga yang tetap dipakai."""
+    y, em = tri[:, :, 1], tri[:, 0, 9]
+    if fam == "HALL_CONVENTION":                                 # kap lampu bersudut; lampu sorot kecil sudah dipasang di plafon
+        return tri[~((em > 0.95) & (y > 10.0).all(1) & (y < 12.0).all(1) & (tri[:, 0, 10] < 0.5))]
+    if fam == "BALLROOM_HOTEL":
+        k = (em > 0.95) & (y > 5.0).all(1) & (y < 7.5).all(1) & (tri[:, 0, 10] < 0.5)
+        for c in gugus(tri[k], 2.0):
+            lampu_gantung(kit, c, atap)
+        return tri[~k]
+    if fam == "STADIUM":
+        gawang = ((np.abs(np.abs(tri[:, :, 0]) - 50.9) < 0.12) & (np.abs(tri[:, :, 2]) < 3.8) & (y < 2.6)).all(1)
+        tepi = (em > 0.95) & (y > 32.0).all(1) & (y < 34.0).all(1)
+        menara = (em > 0.95) & (y > 43.0).all(1) & (y < 47.5).all(1)
+        for c in gugus(tri[menara], 6.0):                        # lampu menara: panel gelap berisi deretan lampu bundar
+            d = Vector((-c.x, 0, -c.z)).normalized()
+            s = Vector((-d.z, 0, d.x))
+            rot = Matrix((s, Vector((0, 1, 0)), d)).transposed()
+            kit.obox(c, (5.2, 3.6, 0.35), (0.06, 0.06, 0.07), rot=rot)
+            for i in range(6):
+                for j in range(4):
+                    q = c + s * ((i - 2.5) * 0.82) + Vector((0, (j - 1.5) * 0.82, 0)) + d * 0.18
+                    kit.tube(q, q + d * 0.16, 0.30, (0.10, 0.10, 0.11), n=12)
+                    kit.tube(q + d * 0.10, q + d * 0.12, 0.25, (1.0, 0.95, 0.86), em=0.9, n=12, caps=True)
+        return tri[~(gawang | tepi | menara)]
+    return tri
 
 
 SCENE = {}
@@ -1123,7 +1180,7 @@ def build(meta, args, theme):
     if rib.any():
         q, uv = ribbon_quads(tri, rib)
         quad_object("ribbon", q, uv, image_emission("ribbon", art("ribbon"), 2.2, repeat=True))
-    tri = tri[~drop]
+    tri = benda_bawaan(tri[~drop], fam, kit, meta["interior"]["height"] if "interior" in meta else 0.0)
     # Bibir panggung oranye tebal -> strip LED tipis warna tema.
     lip = (tri[:, 0, 9] > 0.95) & (np.abs(tri[:, 0, 10] - GLOSSY) < 0.1) & (tri[:, :, 1] > h - 0.35).all(1) & (tri[:, :, 1] < h + 0.06).all(1)
     top = tri[lip][:, :, 1].max() if lip.any() else h
@@ -1252,16 +1309,33 @@ def build(meta, args, theme):
 
 
 ORANG_LIB = {}
-# Warna atasan (sRGB) dan peluangnya: penonton konser banyak memakai hitam.
-KAUS = [((0.055, 0.055, 0.062), 0.34), ((0.15, 0.15, 0.16), 0.10), ((0.80, 0.78, 0.74), 0.10), ((0.42, 0.42, 0.43), 0.08), ((0.10, 0.16, 0.27), 0.10),
-        ((0.33, 0.09, 0.11), 0.07), ((0.23, 0.26, 0.17), 0.06), ((0.62, 0.52, 0.38), 0.05), ((0.55, 0.36, 0.13), 0.03), ((0.20, 0.33, 0.36), 0.04), ((0.58, 0.40, 0.42), 0.03)]
-TUNIK = [((0.07, 0.07, 0.08), 0.28), ((0.55, 0.46, 0.38), 0.18), ((0.30, 0.22, 0.28), 0.14), ((0.27, 0.30, 0.24), 0.12), ((0.18, 0.23, 0.33), 0.14), ((0.66, 0.60, 0.54), 0.14)]
-# Peluang tiap orang di kerumunan (tangan terangkat tidak terlalu banyak supaya panggung tetap terlihat).
-PELUANG = {"p1": 0.14, "p2": 0.05, "p3": 0.08, "p4": 0.10, "p5": 0.04, "p6": 0.10, "w1": 0.05, "w2": 0.07, "w3": 0.09, "w4": 0.04, "w5": 0.06, "w6": 0.11, "w7": 0.07}
+# Peluang tiap orang di kerumunan: perempuan dan laki-laki kira-kira seimbang, tangan terangkat tidak terlalu banyak.
+PELUANG = {
+    "luna": 0.035, "luna2": 0.075, "luna3": 0.070, "rara": 0.025, "rara2": 0.045, "rara3": 0.045, "kiki": 0.020, "kiki2": 0.045, "mika": 0.025, "mika2": 0.040,
+    "nala": 0.010, "nala2": 0.030, "vee": 0.006, "vee2": 0.045, "vee3": 0.020,
+    "jo": 0.025, "jo2": 0.055, "al": 0.025, "al2": 0.080, "al3": 0.070, "bayu": 0.025, "bayu2": 0.080, "rio": 0.030, "rio2": 0.080,
+}
+# Berpose tenang: tidak menutupi panggung bila berdiri tepat di depan kamera.
+TENANG = ("luna2", "luna3", "rara2", "rara3", "kiki2", "mika2", "nala2", "vee2", "al2", "al3", "bayu2", "rio2")
+# Variasi warna (sRGB) menurut jenis pakaian; None = warna asli tokohnya.
+_KAUS = [(None, 5), ("1E1E20", 5), ("2C2C2F", 2), ("C9C4BA", 2), ("6E6E70", 1), ("22304A", 2), ("5A2027", 1), ("3E4631", 1), ("A08A66", 1), ("35565C", 1)]
+_GELAP = [(None, 6), ("2C2C2F", 3), ("22304A", 2), ("4A1E26", 2), ("333B2A", 1), ("27434A", 1)]                # kaus bergambar: hanya warna gelap
+_BLUS = [(None, 4), ("E3D8C6", 2), ("B98E90", 2), ("8E3B46", 1), ("5E7560", 1), ("33445F", 2), ("232326", 4), ("C6A15E", 1), ("7E6C98", 1)]
+_TUNIK = [(None, 4), ("2A2A2D", 3), ("A48C76", 2), ("6C4E5E", 2), ("566150", 1), ("3B4A66", 2), ("CFC2AE", 2), ("8C4A4E", 1)]
+_JERSI = [(None, 4), ("1D2B4F", 2), ("5E1C26", 2), ("1C1C1F", 2), ("2A4A7C", 1)]
+_JAKET = [(None, 4), ("2E4057", 2), ("1F2024", 3), ("4A3B30", 1)]
+_FLANEL = [(None, 4), ("4A1E20", 2), ("1F3528", 2), ("2B2B2E", 1), ("4A3A24", 1)]
+KAIN = {"luna": _TUNIK, "rara": _GELAP, "kiki": _JAKET, "mika": _BLUS, "nala": _BLUS, "vee": _BLUS, "jo": _JERSI, "al": _KAUS, "bayu": _GELAP, "rio": _FLANEL}
+CELANA = [(None, 5), ("33445C", 4), ("5E7898", 2), ("1D1E22", 4), ("8D9FB2", 1), ("6E6048", 2), ("3A3A3E", 2)]
+KEPALA = {
+    "kerudung": [(None, 3), ("222225", 4), ("D9CDBB", 2), ("C09A98", 2), ("7D8C74", 1), ("2F3E5C", 2), ("6E4A3C", 1), ("6A2833", 1), ("9A948C", 1)],
+    "topi": [(None, 4), ("1C1C1F", 3), ("D3CCBE", 1), ("3D4632", 1), ("5C2530", 1)],
+    "rambut": [(None, 5), ("171412", 5), ("241A16", 3), ("38241C", 1)],
+}
 
 
 def person_library(path):
-    """Orang berpakaian dari pov_people.py: nama -> (mesh, rambut)."""
+    """Orang berpakaian dari pov_people.py: nama -> (mesh, rambut); yang berkerudung tidak punya rambut."""
     if not ORANG_LIB:
         if not os.path.exists(path):
             sys.exit(f"Error: {path} belum ada; buat dulu dengan pov_people.py (lihat README)")
@@ -1270,9 +1344,16 @@ def person_library(path):
         for o in dst.objects:
             bpy.context.scene.collection.objects.link(o)
             o.hide_render = True                                         # hanya cetakan; yang tampil adalah instance-nya
-            name = o.name.split("_")[1]
-            ORANG_LIB.setdefault(name, [None, None])[1 if o.name.endswith("rambut") else 0] = o
+            name = o.name[len("orang_"):].removesuffix("_rambut")
+            ORANG_LIB.setdefault(name, [None, None])[1 if o.name.endswith("_rambut") else 0] = o
     return ORANG_LIB
+
+
+def pilih_warna(pal, asli, n, rng, beda=0.14):
+    """[n] warna linear acak dari palet berbobot, tiap warna sedikit lebih gelap atau terang."""
+    q = np.array([k for _, k in pal], float)
+    c = np.array([asli if h is None else srgb_lin(h) for h, _ in pal])
+    return c[rng.choice(len(pal), n, p=q / q.sum())] * rng.uniform(1 - beda, 1 + beda, (n, 1))
 
 
 def crowd(ppl, rng, path, inst):
@@ -1281,57 +1362,80 @@ def crowd(ppl, rng, path, inst):
     w = np.array([PELUANG[n] for n in names])
     pick = rng.choice(len(names), len(ppl), p=w / w.sum())
     # Orang di antara kamera dan panggung berpose tenang, supaya tangan terangkat tidak menutupi layar.
-    calm = [names.index(n) for n in ("p1", "p3", "p4", "p6", "w2", "w3", "w6", "w7") if n in names]
+    calm = [names.index(n) for n in TENANG if n in names]
+    q = w[calm] / w[calm].sum()
     for ex, ez, tx, tz in SCENE["views"]:
         dx, dz = ppl[:, 0] - ex, ppl[:, 2] - ez
         d = np.hypot(dx, dz)
         front = (dx * (tx - ex) + dz * (tz - ez)) / np.maximum(d * math.hypot(tx - ex, tz - ez), 1e-6)
         block = (d < 7.0) & (front > math.cos(math.radians(38))) & ~np.isin(pick, calm)
-        pick[block] = rng.choice(calm, int(block.sum()))
+        pick[block] = rng.choice(calm, int(block.sum()), p=q)
+    # Tokoh yang sama tidak berdiri berdekatan.
+    dasar = np.array([n.rstrip("0123456789") for n in names])
+    cell = {}
+    for i, p in enumerate(ppl):
+        k = (int(math.floor(p[0] / 2)), int(math.floor(p[2] / 2)))
+        near = {dasar[pick[j]] for a in (-1, 0, 1) for b in (-1, 0, 1) for j in cell.get((k[0] + a, k[1] + b), []) if math.hypot(ppl[j, 0] - p[0], ppl[j, 2] - p[2]) < 2.0}
+        if dasar[pick[i]] in near:
+            ok = [c for c in (calm if pick[i] in calm else range(len(names))) if dasar[c] not in near]
+            if ok:
+                pick[i] = rng.choice(ok, p=w[ok] / w[ok].sum())
+        cell.setdefault(k, []).append(i)
     for i, n in enumerate(names):
         sel = ppl[pick == i].copy()
         if not len(sel):
             continue
-        pal = TUNIK if n in ("w2", "w3", "w7") else KAUS
-        q = np.array([k for _, k in pal])
-        c = np.array([k for k, _ in pal])[rng.choice(len(pal), len(sel), p=q / q.sum())]
-        sel[:, 4:7] = np.clip(c * rng.uniform(0.85, 1.15, (len(sel), 1)), 0, 1)
-        sel[:, 7] = rng.normal(1.01 if n[0] == "p" else 0.975, 0.028, len(sel)).clip(0.92, 1.08)
-        sel[:, 3] += rng.normal(0, 0.10, len(sel))
         body, hair = lib[n]
-        pr.instancer("person", body, sel.ravel(), inst)
-        HAIR.append((hair, sel))
+        k = len(sel)
+        kulit = np.zeros((k, 3))
+        kulit[:, 0] = rng.normal(1.0, 0.09, k).clip(0.78, 1.18)
+        warna = {
+            "inst_col": pilih_warna(KAIN[n.rstrip("0123456789")], np.array(body["inst_col"]), k, rng),
+            "inst_b": pilih_warna(CELANA, np.array(body["inst_b"]), k, rng),
+            "inst_c": pilih_warna(KEPALA[body["kepala"]], np.array(body["inst_c"]), k, rng),
+            "inst_v": kulit,
+        }
+        sel[:, 7] = rng.normal(1.0, 0.028, k).clip(0.93, 1.07)
+        sel[:, 3] += rng.normal(0, 0.10, k)
+        pr.instancer("person", body, sel.ravel(), inst, warna)
+        if hair is not None:
+            HAIR.append((hair, sel, warna["inst_c"] if body["kepala"] == "rambut" else None))
 
 
-HAIR = []                                                                # (objek rambut, baris instance) untuk near_hair()
+HAIR = []                                                                # (objek rambut, baris instance, warna) untuk near_hair()
 
 
 def near_hair(eye, radius=24.0, clear=0.9):
-    """Pasang helai rambut pada orang di sekitar kamera; yang lebih jauh cukup kulit kepala gelap."""
+    """Pasang helai rambut pada orang di sekitar kamera; yang lebih jauh cukup massa rambutnya."""
     out = []
-    for hair, rows in HAIR:
+    for hair, rows, warna in HAIR:
         hair.hide_render = True
-        for x, y, z, yaw, _, _, _, k in rows:
+        for i, (x, y, z, yaw, _, _, _, k) in enumerate(rows):
             loc = Vector((x, -z, y))
             d = math.hypot(loc.x - eye.x, loc.y - eye.y)
             if d > radius or d < clear and abs(loc.z - eye.z) < 2.5:
                 continue
             o = bpy.data.objects.new("rambut_dekat", hair.data)
+            o.color = hair.color if warna is None else (*warna[i], 1)
             o.matrix_world = Matrix.LocRotScale(loc, Euler((0, 0, yaw)), Vector((k, k, k)))
             bpy.context.scene.collection.objects.link(o)
             out.append(o)
     return out
 
+
 def band(people, path, inst):
+    """Pengisi panggung: siluet berpakaian gelap yang menghadap penonton."""
     lib = person_library(path) if people else {}
     for i, (x, y, z, pose) in enumerate(people):
         row = np.array([[x, y, z, math.pi, 0.10, 0.10, 0.12, 1.05]], np.float32)
-        body, hair = lib[{"guitar": "p6", "both_up": "p5", "one_up": "p2"}.get(pose, "p1" if i % 2 else "p3")]
-        pr.instancer("artist", body.copy(), row.ravel(), inst)
-        HAIR.append((hair, row))
+        body, hair = lib["panggung_gitar" if pose == "guitar" else "panggung_vokal" if pose in ("both_up", "one_up") else "rio2" if i % 2 else "al2"]
+        gelap = srgb_lin("1B1B1F")[None]
+        pr.instancer("artist", body.copy(), row.ravel(), inst, {"inst_col": gelap, "inst_b": gelap, "inst_c": srgb_lin("171412")[None], "inst_v": np.array([[0.9, 0, 0]])})
+        if hair is not None:
+            HAIR.append((hair, row, None))
 
 
-APART = 0.54                                                             # jarak minimal antarorang (m): bahu tidak saling menembus
+APART = 0.50                                                             # jarak minimal antarorang (m): bahu tidak saling menembus
 
 
 def spread(ppl):

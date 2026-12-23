@@ -775,7 +775,11 @@ def hall(g, room):
     # Lampu industri gantung.
     for x in np.arange(room.x0 + 6, room.x1 - 4, 12):
         for z in np.arange(room.z0 + 8, room.z1 - 4, 12):
-            g.cyl(x, z, 0.9, h - 3.2, h - 2.6, 10, PAL["lamp"], rtop=0.4, em=1.0)
+            # Kap logam gelap; hanya piringan di dalamnya yang menyala.
+            g.box(x - 0.015, h - 2.4, z - 0.015, x + 0.015, h - 0.6, z + 0.015, PAL["charcoal"], ao=0)
+            g.cyl(x, z, 0.15, h - 2.62, h - 2.4, 12, PAL["charcoal"])
+            g.cyl(x, z, 0.44, h - 2.95, h - 2.62, 20, PAL["charcoal"], rtop=0.15, mat=GLOSSY, cap=False)
+            g.cyl(x, z, 0.35, h - 2.92, h - 2.90, 20, PAL["lamp"], em=1.0)
     # Pintu gulung besar di sisi.
     for z in (room.z0 + 10, room.z1 - 16):
         g.box(room.x1 + 1.2, 0, z, room.x1 + 1.3, 6, z + 7, hx(0x6F7A7D))

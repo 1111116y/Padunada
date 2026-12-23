@@ -249,14 +249,14 @@ private sealed interface PhotoLoad {
 
 private sealed interface AssetLoad {
     data object Loading : AssetLoad
-    class Ready(val mesh: FloatArray?, val people: List<PeopleAsset.Person>?) : AssetLoad
+    class Ready(val mesh: FloatArray?, val people: PeopleAsset.Crowd?) : AssetLoad
 }
 
 @Composable
 private fun Venue3DContent(
     concert: Concert,
     asset: FloatArray?,
-    spectators: List<PeopleAsset.Person>?,
+    spectators: PeopleAsset.Crowd?,
     initialCategoryId: String?,
     startInPov: Boolean,
     pick: VenuePick,
@@ -453,7 +453,8 @@ private fun Venue3DContent(
             ShowScene(
                 theme, model.stageGlows, art.main(), art.side(), art.ribbon(),
                 tiers = if (layout.isBowl) layout.tiers else emptyList(),
-                room = model.interior?.rect
+                room = model.interior?.rect,
+                people = spectators?.atlas
             )
         }
         view.renderer.submitStatic(
@@ -496,7 +497,7 @@ private fun Venue3DContent(
             } else {
                 seats.split(eye, 7f, listOf(HeroTemplates.seat), 24f, Templates.seatFar)
             }
-            val peopleBatches = if (spectators != null) people.asPeople(spectators, eye, 9f, if (pickingSeat) 45f else 18f)
+            val peopleBatches = if (spectators != null) people.asPeople(spectators.people, eye, 9f, if (pickingSeat) 45f else 18f)
             else if (pickingSeat) listOf(people) else people.split(eye, 9f, if (inPov) HeroTemplates.people else emptyList(), 35f, HeroTemplates.crowdFar)
             DynamicScene(model.zoneFloors(viewState), seatBatches + peopleBatches + tables)
         }

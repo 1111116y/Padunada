@@ -361,10 +361,11 @@ class InstanceBatch(val template: FloatArray) {
     fun asPeople(people: List<PeopleAsset.Person>, eye: Vec3, near: Float, mid: Float): List<InstanceBatch> {
         val batches = HashMap<FloatArray, InstanceBatch>()          // kunci identitas: satu batch per mesh
         val data = toArray()
+        val chosen = PeopleAsset.casting(people, data)
         for (i in 0 until count) {
             val o = i * STRIDE
             val p = Vec3(data[o], data[o + 1], data[o + 2])
-            val who = if (data[o + 7] == PERFORMER_SCALE) PeopleAsset.performer(people, i) else PeopleAsset.pick(people, i)
+            val who = people[chosen[i]]
             val distance = (p - eye).length()
             val mesh = if (distance < near) who.near else if (distance < mid) who.mid else who.far
             batches.getOrPut(mesh) { InstanceBatch(mesh) }.add(p, data[o + 3], Rgb(data[o + 4], data[o + 5], data[o + 6]), data[o + 7])
