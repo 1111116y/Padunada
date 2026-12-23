@@ -134,7 +134,7 @@ private fun Rgb.toColor() = Color(r, g, b)
 /**
  * Denah 3D interaktif (OpenGL ES 3): Pilih zona → Pilih kursi / tinjau zona → Pandangan dari kursi.
  * Kamera terbang di jalur kurva antar langkah; geser untuk memutar (atau melihat sekeliling di POV),
- * cubit untuk zoom. POV selalu berlabel perkiraan karena dibangun dari denah, bukan foto venue.
+ * cubit untuk zoom. POV dibangun dari denah, bukan foto venue.
  */
 @Composable
 fun Venue3DScreen(
@@ -661,20 +661,13 @@ private fun Venue3DContent(
             }
         }
 
-        if (step == Step3D.VIEW) {
-            Column(
+        if (step == Step3D.VIEW && (selectedSeat?.isRestrictedView == true || selectedCat?.isRestrictedView == true)) {
+            Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 68.dp, end = 16.dp),
-                horizontalAlignment = Alignment.End
+                    .padding(top = 68.dp, end = 16.dp)
             ) {
-                Pill(text = "Geser untuk melihat sekeliling", fg = CreamBackground, bg = DeepTeal.copy(alpha = 0.85f))
-                Spacer(Modifier.height(6.dp))
-                Pill(text = "POV perkiraan", fg = DeepTeal, bg = CreamBackground)
-                if (selectedSeat?.isRestrictedView == true || selectedCat?.isRestrictedView == true) {
-                    Spacer(Modifier.height(6.dp))
-                    Pill(text = "Pandangan terbatas", fg = RestrictedViewAmber, bg = RestrictedViewBg)
-                }
+                Pill(text = "Pandangan terbatas", fg = RestrictedViewAmber, bg = RestrictedViewBg)
             }
         }
 

@@ -2,11 +2,13 @@ package com.padunada.app.ui.components
 
 import androidx.annotation.DrawableRes
 import com.padunada.app.R
+import com.padunada.app.model.Band
 import com.padunada.app.model.Concert
 
 /**
  * Foto sampul artis nyata. Hanya foto berlisensi bebas yang boleh masuk ke sini, dan pembuatnya wajib dicantumkan:
- * [notice] ditampilkan di dialog "Lisensi sumber terbuka" (Akun).
+ * [notice] ditampilkan di dialog "Lisensi sumber terbuka" (Akun). [bandImage] adalah potongan lebih dekat dari foto
+ * yang sama untuk daftar band, supaya wajahnya terlihat.
  */
 class CoverPhoto(
     @DrawableRes val image: Int,
@@ -16,7 +18,8 @@ class CoverPhoto(
     val licenseUrl: String,
     val sourceUrl: String,
     val year: Int,
-    val changes: String = "dipotong dan diperkecil"
+    val changes: String = "dipotong dan diperkecil",
+    @DrawableRes val bandImage: Int = image
 ) {
     val notice: String get() = "$subject ($year) oleh $author\n$license - $licenseUrl\nSumber: $sourceUrl\nPerubahan: $changes." +
         // ShareAlike: hasil ubahan wajib dibagikan dengan lisensi yang sama.
@@ -26,8 +29,8 @@ class CoverPhoto(
 object CoverPhotos {
     /**
      * Fotonya harus memuat formasi yang sekarang. Yang sengaja belum ada: N.Flying (foto bebasnya formasi lama),
-     * D'MASIV dan Prambanan Jazz (gambar di Commons milik label/promotor, lisensi bebasnya diragukan), dan
-     * Nancy Ajram (foto bebasnya memuat anak-anak penggemar).
+     * D'MASIV dan Prambanan Jazz (gambar di Commons milik label/promotor, lisensi bebasnya diragukan),
+     * Nancy Ajram (foto bebasnya memuat anak-anak penggemar), dan Banda Neira (foto bebasnya formasi 2013).
      */
     private val byArtist = mapOf(
         "sheila-on-7" to CoverPhoto(
@@ -37,7 +40,9 @@ object CoverPhotos {
             license = "CC BY 2.0",
             licenseUrl = "https://creativecommons.org/licenses/by/2.0",
             sourceUrl = "https://commons.wikimedia.org/wiki/File:Sheila_on_7.jpg",
-            year = 2020
+            year = 2020,
+            changes = "dipotong, disusun ulang, dan diubah ukurannya",
+            bandImage = R.drawable.band_sheila_on_7
         ),
         "boynextdoor" to CoverPhoto(
             image = R.drawable.cover_boynextdoor,
@@ -92,7 +97,8 @@ object CoverPhotos {
             license = "CC BY 4.0",
             licenseUrl = "https://creativecommons.org/licenses/by/4.0",
             sourceUrl = "https://commons.wikimedia.org/wiki/File:IU_at_The_Golden_Hour_concert_in_Seoul,_18_September_2022_02.jpg",
-            year = 2022
+            year = 2022,
+            bandImage = R.drawable.band_iu
         ),
         "westlife" to CoverPhoto(
             image = R.drawable.cover_westlife,
@@ -190,4 +196,7 @@ object CoverPhotos {
     fun of(concert: Concert): CoverPhoto? =
         concert.artistIds.singleOrNull()?.let(byArtist::get)
             ?: byHeadliner[concert.artistNamesDisplay.substringBefore(",").trim().lowercase()]
+
+    /** Foto untuk daftar dan profil band; null berarti yang tampil adalah emblemnya. */
+    fun of(band: Band): CoverPhoto? = byArtist[band.id] ?: byHeadliner[band.name.trim().lowercase()]
 }

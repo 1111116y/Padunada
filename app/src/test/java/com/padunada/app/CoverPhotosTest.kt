@@ -67,6 +67,17 @@ class CoverPhotosTest {
     }
 
     @Test
+    fun bandDirectoryShowsRealPhotos() {
+        val bands = PadunadaSeedData.bands
+        val shown = bands.filter { CoverPhotos.of(it) != null }.map { it.id }.toSet()
+        // Dua band fiksi tidak punya foto; D'MASIV dan Banda Neira belum punya foto bebas yang layak.
+        assertEquals(setOf("paper-coast", "langit-senja", "dmasiv", "banda-neira"), bands.map { it.id }.toSet() - shown)
+        bands.forEach { b -> CoverPhotos.of(b)?.let { assertTrue("${b.id}: ${it.subject}", b.name.lowercase() in it.subject.lowercase()) } }
+        // Solois tampil dari dekat, dari foto yang sama dengan sampulnya.
+        assertEquals(R.drawable.band_iu, CoverPhotos.of(bands.first { it.id == "iu" })!!.bandImage)
+    }
+
+    @Test
     fun onlySingleArtistConcertsUseAnArtistPhoto() {
         val maroon = PadunadaSeedData.concerts.first { it.id == "maroon5-jis" }
         assertNotNull(CoverPhotos.of(maroon))
