@@ -319,6 +319,9 @@ def panjang(M, rng, n=22000, turun=0.42, a_eq=112.0, a_low=62.0, tebal=0.015, te
     # Dekat belahan arah sisir menyamping, bukan memancar dari satu titik.
     lay = s / (s + s0[:, None] + 1e-4)
     vol = 1 + 0.30 * noise_at(np.stack([az * 2.2 * sg, pol0 * 2.0, s0 * 0], 1), 5)[:, None]
+    # Gumpalan selebar 1-2 cm dengan tinggi berbeda: alur rambut tetap terbaca walau helainya lebih kecil dari satu piksel.
+    alur = noise_at(np.stack([eq * sg * 7.5, sg * 3.0, s0 * 6.0], 1), 23)[:, None] + 0.5 * noise_at(np.stack([eq * sg * 16.0, sg * 5.0, s0 * 9.0], 1), 31)[:, None]
+    vol = vol + 0.34 * alur
     jauh = np.abs(dx)[:, None] + s                                            # jarak dari belahan: rebah di belahan, mengembang ke samping
     r_up = M.kepala(a * sg[:, None], pol) + 0.0012 + (0.0035 + tebal * vol * sstep(0.004, 0.105, jauh)) * lay ** 0.75 * sstep(0, 0.020, s)
     top = M.c + M.dir(a * sg[:, None], pol) * r_up[..., None]
@@ -464,12 +467,19 @@ def poni(M, rng, n=1050, lebar=0.66, ujung=0.031):
     return P
 
 
-def helai(name, groups, mat, r0=0.00042, r1=0.00016):
-    """Kumpulan larik (n, titik, 3) -> satu objek Curves rambut."""
+def helai(name, groups, mat, r0=0.00090, r1=0.00034):
+    """
+    Kumpulan larik (n, titik, 3) -> satu objek Curves rambut. Satu helai mewakili beberapa rambut: di panorama satu piksel
+    selebar 2 mm pada jarak satu setengah meter, dan helai yang lebih tipis melebur menjadi permukaan licin seperti topi.
+    """
     cv = bpy.data.hair_curves.new(name)
     groups = [g for g in groups if len(g)]
     cv.add_curves([g.shape[1] for g in groups for _ in range(len(g))])
     cv.attributes["position"].data.foreach_set("vector", np.concatenate([g.reshape(-1, 3) for g in groups]).astype(np.float32).ravel())
+    # Rona tiap gumpalan sedikit berbeda, seperti alur rambut sungguhan.
+    rona = np.concatenate([noise_at(np.stack([q[:, 0] * 75, q[:, 1] * 75, q[:, 2] * 22], 1), 41) + 0.6 * noise_at(np.stack([q[:, 0] * 170, q[:, 1] * 170, q[:, 2] * 40], 1), 43)
+                           for q in (g[:, g.shape[1] // 2] for g in groups)])
+    cv.attributes.new("rona", "FLOAT", "CURVE").data.foreach_set("value", np.exp(0.95 * rona).astype(np.float32))
     r = np.concatenate([np.tile(np.linspace(r0, r1, g.shape[1]), len(g)) for g in groups]).astype(np.float32)
     a = cv.attributes.get("radius") or cv.attributes.new("radius", "FLOAT", "POINT")
     a.data.foreach_set("value", r)
@@ -562,6 +572,13 @@ def kerudung(M, rng, gaya="segi4", kolom=132, langkah=0.0085, longgar=0.008):
     zc = h.eye_z - 0.016
     oval = (L[:, 0] / 0.066) ** 2 + ((L[:, 2] - zc) / np.where(L[:, 2] > zc, 0.077, 0.099)) ** 2
     muka = (oval < 1) & (L[:, 1] < h.c.y - 0.01)
+    # Tepi bukaan menempel di pipi, tidak menggantung di depannya.
+    rapat = (1 - sstep(1.05, 2.3, oval)) * (L[:, 1] < h.c.y) * sstep(h.eye_z - 0.135, h.eye_z - 0.105, L[:, 2])
+    va, vp, vr = M.angles(V)
+    hor = np.hypot(V[:, 0] - M.c[0], V[:, 1] - M.c[1])
+    atas = V + (V - M.c) * ((M.kepala(va, np.minimum(vp, math.pi / 2)) + 0.0045) / vr - 1)[:, None]
+    bawah = V + (V - M.c) * np.array([1, 1, 0]) * ((M.badan(va, V[:, 2]) + 0.0045) / np.maximum(hor, 1e-6) - 1)[:, None]
+    V = V + (np.where((V[:, 2] > M.c[2])[:, None], atas, bawah) - V) * rapat[:, None]
     F = []
     for i in range(kolom):
         j = (i + 1) % kolom

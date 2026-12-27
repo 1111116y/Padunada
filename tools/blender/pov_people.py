@@ -2,12 +2,13 @@
 Pustaka penonton konser untuk pov_render.py dan people_export.py, dari sepuluh tokoh dalam Penonton.blend.
 
   blender --background --factory-startup --disable-autoexec --python tools/blender/pov_people.py -- \
-      --sumber <Penonton.blend> --out tools/blender/out/people.blend [--only nama,nama]
+      --sumber <Penonton.blend> --kepala <human_base_meshes_bundle.blend> --out tools/blender/out/people.blend [--only nama,nama]
 
 Berkas sumber berisi sepuluh tokoh yang tersusun dari potongan lepas (celana, sepatu, badan baju, kepala, rambut, lengan,
 barang) dan semuanya memakai bentuk badan yang sama. Di sini tiap tokoh:
   - dibentuk ulang menjadi badan perempuan atau laki-laki (bahu, pinggang, pinggul, leher, rahang, lengan, kaki, tinggi);
   - bajunya disatukan menjadi satu kain tanpa lubang ketiak, celananya dibuat lurus, lalu diberi lipatan;
+  - mendapat kepala baru yang dibentuk mengikuti foto wajahnya (pov_face.py);
   - mendapat rambut helai atau kerudung (pov_hair.py) menurut gaya aslinya;
   - dibuat dalam beberapa pose, karena kerumunan tidak bisa hanya berisi sepuluh orang yang sama persis.
 Hasil: satu mesh per orang ("orang_<nama>") dan helai rambutnya ("orang_<nama>_rambut"), menghadap +y, z ke atas, telapak di
@@ -29,6 +30,7 @@ from mathutils.bvhtree import BVHTree
 from mathutils.geometry import barycentric_transform
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pov_face  # noqa: E402
 
 PEREMPUAN = ("luna", "rara", "kiki", "mika", "nala", "vee")
 
@@ -256,7 +258,10 @@ def bahan(gambar):
             w = _mix(nt, _attr(nt, "cetak", "Fac"), w, _foto(nt, gambar["wajah"]).outputs[0])
         sep = nt.nodes.new("ShaderNodeSeparateXYZ")
         nt.links.new(_attr(nt, "inst_v", "Vector", True), sep.inputs[0])
-        nt.links.new(_scaled(nt, w, sep.outputs[0], 0.0, 1.0), b.inputs["Base Color"])
+        w = _scaled(nt, w, sep.outputs[0], 0.0, 1.0)
+        if nama == "wajah":                                                  # alfa 0 = kulit kepala di bawah rambut: ikut warna rambut orangnya
+            w = _mix(nt, _attr(nt, "warna", "Alpha"), _scaled(nt, _attr(nt, "inst_c", inst=True), sep.outputs[0], 0.0, 0.75), w)
+        nt.links.new(w, b.inputs["Base Color"])
         b.inputs["Roughness"].default_value = 0.46
         b.inputs["Specular IOR Level"].default_value = 0.40
         b.inputs["Subsurface Weight"].default_value = 0.10
@@ -290,9 +295,11 @@ def bahan(gambar):
     h = nt.nodes.new("ShaderNodeBsdfHairPrincipled")
     h.parametrization = "COLOR"
     acak = nt.nodes.new("ShaderNodeHairInfo").outputs["Random"]
-    nt.links.new(_scaled(nt, nt.nodes.new("ShaderNodeObjectInfo").outputs["Color"], acak, 0.72, 1.30), h.inputs["Color"])
-    h.inputs["Roughness"].default_value = 0.34
-    h.inputs["Radial Roughness"].default_value = 0.42
+    warna = _scaled(nt, nt.nodes.new("ShaderNodeObjectInfo").outputs["Color"], acak, 0.72, 1.30)
+    nt.links.new(_scaled(nt, warna, _attr(nt, "rona", "Fac"), 0.0, 2.3), h.inputs["Color"])   # cahaya konser redup: dicerahkan supaya alurnya terlihat
+    h.inputs["Roughness"].default_value = 0.18
+    h.inputs["Radial Roughness"].default_value = 0.25
+    h.inputs["Coat"].default_value = 0.6
     nt.links.new(h.outputs[0], o.inputs[0])
     out["helai"] = m
     return out
@@ -344,39 +351,28 @@ def siapkan_busana(img):
     return out
 
 
-def contoh(px, uv):
-    """Warna gambar [px] (h, w, 3) pada larik koordinat [uv]."""
-    h, w = px.shape[:2]
-    return px[np.clip((uv[:, 1] * h).astype(int), 0, h - 1), np.clip((uv[:, 0] * w).astype(int), 0, w - 1)]
-
-
-def siapkan_wajah(img, tokoh):
+def siapkan_wajah(img):
     """
-    Foto wajah dan warna kulit badan pada sumber sedikit berbeda; keduanya digeser ke tengah supaya leher tidak terpotong.
-    Hasil: gambar baru, warna kulit tiap tokoh (linear), dan foto linear yang dihaluskan untuk mencari batas kulit.
+    Foto wajah yang sudah dibersihkan (lihat pov_face.py). Foto dan warna kulit badan pada sumber sedikit berbeda; keduanya
+    digeser ke tengah supaya leher tidak terpotong. Hasil: gambar baru, warna kulit tiap tokoh (linear), dan sambungan warna
+    kulit tiap petak untuk sisi kepala yang tidak terkena foto.
     """
+    pf = pov_face
     w, h = img.size
     px = np.empty(w * h * 4, np.float32)
     img.pixels.foreach_get(px)
-    px = px.reshape(h, w, 4)
-    lin = srgb_lin(px[..., :3]).astype(np.float32)
-    kulit = {}
-    for i, (nama, t) in enumerate(TOKOH.items()):
-        sl = (slice(h // 2 * (1 - i // 5), h // 2 * (2 - i // 5)), slice(round(i % 5 * w / 5), round((i % 5 + 1) * w / 5)))
-        v, uv, _ = muka_tokoh(tokoh[nama])
-        sudut = np.degrees(np.arctan2(np.abs(v[:, 0]), -(v[:, 1] + 0.045)))
-        c = contoh(lin, uv[(sudut > 24) & (sudut < 42) & (v[:, 2] > 1.585) & (v[:, 2] < 1.615)])
-        med = np.median(c, axis=0)
-        kulit[nama] = np.sqrt(med * srgb_lin(t["kulit"]))
-        lin[sl] *= kulit[nama] / med
-    out = px.copy()
-    out[..., :3] = np.where(lin <= 0.0031308, lin * 12.92, 1.055 * np.maximum(lin, 1e-6) ** (1 / 2.4) - 0.055)
+    px = px.reshape(h, w, 4)[::-1].astype(float)
+    lin = srgb_lin(px[..., :3])
+    kulit, isi = {}, {}
+    for nama, t in TOKOH.items():
+        x0, y0, i = pf.petak(nama, w, h)
+        sl = (slice(y0, y0 + h // 2), slice(x0, round((i % 5 + 1) * w / 5)))
+        lin[sl], isi[nama], kulit[nama] = pf.bersihkan(nama, lin[sl], lambda k: np.sqrt(k * srgb_lin(t["kulit"])), i)
+    px[..., :3] = np.where(lin <= 0.0031308, lin * 12.92, 1.055 * np.maximum(lin, 1e-6) ** (1 / 2.4) - 0.055)
     q = bpy.data.images.new("wajah_pov", w, h, alpha=False)
-    q.pixels.foreach_set(np.clip(out, 0, 1).ravel())
+    q.pixels.foreach_set(np.clip(px[::-1], 0, 1).astype(np.float32).ravel())
     q.pack()
-    for ax in (0, 1):
-        lin = sum(np.roll(lin, k, ax) for k in range(-3, 4)) / 7
-    return q, kulit, lin
+    return q, kulit, isi
 
 
 # ------------------------------------------------------------------ membaca sumber
@@ -1160,62 +1156,41 @@ def tepi_topi(h, p):
     return p[:, 2] - h.eye_z - (0.030 - 0.185 * (p[:, 1] - h.c.y))
 
 
-def kepala_tokoh(R, rows, pr, T, toleh, kulit, foto):
-    """Kepala, telinga, dan leher menjadi satu kulit; foto wajah hanya dipakai di tempat yang benar-benar menghadap ke depan."""
-    import pov_hair as ph
-    v, uv, yaw = muka_tokoh(rows, pr)
-    p = next(q for q in rows if q.peran == "muka")
+def kepala_tokoh(nama, rows, pr, T, toleh, kulit, isi, dasar, ukuran):
+    """Kepala, telinga, dan leher tokoh sebagai satu kulit, beserta uv, warna, dan kepekatan foto wajahnya per titik."""
+    pf = pov_face
+    V, F, q, N, telinga = pf.bentuk(nama, pr, dasar, satukan, ratakan, normal, utama, MATA_Z)
+    if T["rambut"].startswith("kerudung") or T["rambut"] in ("panjang", "ombak", "sebahu"):   # telinga tertutup: ratakan supaya tidak menembus
+        dekat = ratakan(telinga[:, None], F, 6)
+        for _ in range(60):
+            V = V + (ratakan(V, F, 1) - V) * np.clip(dekat * 3, 0, 1)
+        N = normal(V, F)
+    # Di dalam kerah leher tidak boleh lebih besar dari leher sumber, karena bajunya dibuat mengikuti leher itu.
     k = 0.92 if pr else 1.02
     le = next(q for q in rows if q.peran == "leher")
-    parts = [(v, p.f), (np.stack([le.v[:, 0] * k, -0.010 + (le.v[:, 1] + 0.010) * k, le.v[:, 2]], 1), le.f)]
-    peran, gelap = ["muka", "leher"], []
-    if T["rambut"] not in ("kerudung", "panjang", "ombak"):                  # telinga tertutup pada rambut terurai dan kerudung
-        for q in rows:
-            if q.peran == "telinga":
-                t = bentuk_kepala(q.v, pr, yaw) + [0, 0.014, 0]
-                parts.append((t if not pr else np.array([0.077 * np.sign(t[:, 0].mean()), -0.028, 1.612]) + (t - np.array([0.077 * np.sign(t[:, 0].mean()), -0.028, 1.612])) * 0.84, q.f))
-                gelap.append(q.b[0] != T["kulit"])
-                peran.append("telinga")
-    V, F = satukan(parts, 0.0036, 3)
-    N = normal(V, F)
-    tri, nomor = [], []
-    for i, (_, fs) in enumerate(parts):
-        for f in fs:
-            for j in range(1, len(f) - 1):
-                tri.append((int(f[0]), int(f[j]), int(f[j + 1])))
-                nomor.append(i)
-    mulai = np.cumsum([0] + [len(q[0]) for q in parts])
-    P = [Vector(q) for q in np.concatenate([q[0] for q in parts])]
-    U = [Vector((a, b, 0)) for a, b in uv]
-    idx = [tuple(a + int(mulai[i]) for a in f) for f, i in zip(tri, nomor)]
-    bvh = BVHTree.FromPolygons(P, idx)
-    uvv, bagian = np.zeros((len(V), 2)), np.zeros(len(V), int)
-    for i, q in enumerate(V):
-        co, _, f, _ = bvh.find_nearest(q)
-        bagian[i] = nomor[f]
-        if nomor[f] == 0:
-            uvv[i] = barycentric_transform(co, *(P[a] for a in idx[f]), *(U[a] for a in tri[f]))[:2]
-    # Batas foto: menghadap ke depan dan memang kulit (bukan rambut atau latar), kecuali bagian tengah wajah.
-    L = np.array([0.2126, 0.7152, 0.0722])
-    c = contoh(foto, uvv)
-    terang, corak = (c @ L) / (kulit @ L), np.abs(c / c.sum(1, keepdims=True).clip(1e-4) - kulit / kulit.sum()).max(1)
-    mirip = sstep(0.36, 0.56, terang) * (1 - sstep(0.055, 0.10, corak))
-    kk = KEPALA[pr]
-    x, zz = np.abs(V[:, 0]) / kk, 1.522 + (V[:, 2] - 1.522) / kk
-    e = np.where(zz > 1.606, (x / 0.056) ** 4 + ((zz - 1.606) / 0.073) ** 4, (x / 0.053) ** 2 + ((zz - 1.606) / 0.064) ** 2)
-    dalam = np.maximum(1 - sstep(0.80, 1.10, e), 1 - sstep(0.8, 1.1, (x / 0.036) ** 2 + ((zz - 1.553) / 0.030) ** 2))
-    m = ratakan(np.maximum(mirip, dalam)[:, None], F, 3)[:, 0]
-    m = np.minimum(m, np.maximum(mirip, dalam)) * sstep(0.16, 0.50, -N[:, 1]) * (bagian == 0)
-    m = ratakan(m[:, None], F, 2)[:, 0]
-    warna = np.repeat(kulit[None], len(V), 0)
-    warna[bagian == 1] *= 0.95
-    for i, g in enumerate(gelap):
-        if g:
-            warna[bagian == i + 2] = kulit * [0.66, 0.52, 0.50]
-    warna = ratakan(warna, F, 2)
+    lv = np.stack([le.v[:, 0] * k, -0.010 + (le.v[:, 1] + 0.010) * k, le.v[:, 2]], 1)
+    pohon_leher = BVHTree.FromPolygons(lv.tolist(), [tuple(int(i) for i in f) for f in le.f])
+    for i in np.nonzero(V[:, 2] < 1.535)[0]:
+        z = max(V[i, 2], 1.395)
+        r = V[i, :2] - [0.0, -0.008]
+        d = float(np.hypot(*r))
+        kena = pohon_leher.ray_cast(Vector((0, -0.008, z)), Vector((r[0] / d, r[1] / d, 0)), 0.2)
+        if kena[0] is not None and d > kena[3] - 0.002:
+            t = float(sstep(1.535, 1.490, V[i, 2]))
+            V[i, :2] = [0.0, -0.008] + r * (1 - t + t * (kena[3] - 0.002) / d)
+    w, h = ukuran
+    x0, y0, _ = pf.petak(nama, w, h)
+    uvv = np.stack([(q[:, 0].clip(2, w / 5 - 3) + x0) / w, 1 - (q[:, 1].clip(2, h / 2 - 3) + y0) / h], 1)
+    m = sstep(0.20, 0.55, -N[:, 1]) * (telinga < 0.05) * (V[:, 1] < -0.03)
+    m = ratakan(m[:, None], F, 3)[:, 0]
+    # Sisi kepala memakai sambungan warna kulit yang sama dengan tepi foto, lalu berangsur ke warna kulit badan.
+    sisi = sstep(-0.035, -0.085, V[:, 1]) * sstep(MATA_Z - 0.150, MATA_Z - 0.110, V[:, 2])
+    warna = kulit + (pf.contoh(isi, q) - kulit) * sisi[:, None]
+    warna = warna * (1 + telinga[:, None] * np.array([-0.04, -0.13, -0.14]))
+    warna = ratakan(warna, F, 3)
     ikut = sstep(1.44, 1.54, V[:, 2])[:, None]
     P = V * (1 - ikut) + terap(toleh, V) * ikut
-    return v, p.f, yaw, V, F, P, uvv, warna, m, ph
+    return V, F, P, uvv, warna, m
 
 
 # ------------------------------------------------------------------ satu orang
@@ -1299,7 +1274,18 @@ def selubung(groups, gaya, voxel=0.0072):
             F = [(i * 3 + j, i * 3 + (j + 1) % 3, i * 3 + 3 + (j + 1) % 3, i * 3 + 3 + j) for i in range(m - 1) for j in range(3)]
             parts.append((V, F + [(2, 1, 0), (m * 3 - 3, m * 3 - 2, m * 3 - 1)]))
     V, F = utama(*satukan(parts, voxel, 5))
-    return V - normal(V, F) * 0.0045, F
+    # Lembaran tipis (tepi tirai rambut) akan terbalik bila digeser penuh: di situ gesernya dikurangi.
+    N, geser = normal(V, F), np.full((len(V), 1), 0.0045)
+    n0 = np.cross(V[F[:, 2]] - V[F[:, 0]], V[F[:, 3]] - V[F[:, 1]])
+    for _ in range(6):
+        W = V - N * geser
+        n1 = np.cross(W[F[:, 2]] - W[F[:, 0]], W[F[:, 3]] - W[F[:, 1]])
+        balik = (n0 * n1).sum(1) < 0.3 * (n0 * n0).sum(1)
+        if not balik.any():
+            break
+        geser[F[balik]] *= 0.4
+        geser = np.minimum(geser, ratakan(geser, F, 2))
+    return V - N * geser, F
 
 
 def putar_kepala(yaw, tilt, nod):
@@ -1311,6 +1297,44 @@ def putar_kepala(yaw, tilt, nod):
 def terap(m, v):
     a = np.array(m)
     return v @ a[:3, :3].T + a[:3, 3]
+
+
+def pasang_headphone(parts, M, V, F):
+    """Turunkan bando headphone sampai menempel di permukaan rambut [V, F]; bantalan telinganya tetap di tempat."""
+    if not parts:
+        return parts
+    rambut = BVHTree.FromPolygons(V.tolist(), [tuple(int(i) for i in f) for f in F])
+    q = np.concatenate([p.v for p in parts]) - M.c
+    x, y, z = q @ M.X, q @ M.Y, q @ M.Z
+    sudut, jari = np.arctan2(x, z), np.hypot(x, z)                           # 0 = puncak kepala
+    bando = np.abs(sudut) < 1.25
+    kotak = np.linspace(-1.25, 1.25, 26)
+    tengah, geser = (kotak[1:] + kotak[:-1]) / 2, []
+    for a, b in zip(kotak[:-1], kotak[1:]):
+        di = bando & (sudut >= a) & (sudut < b)
+        if not di.any():
+            geser.append(np.nan)
+            continue
+        d = M.X * math.sin((a + b) / 2) + M.Z * math.cos((a + b) / 2)
+        r = []
+        for t in np.linspace(y[di].min(), y[di].max(), 5):
+            kena = rambut.ray_cast(Vector(M.c + M.Y * t + d * 0.30), Vector(-d), 0.30)
+            if kena[0] is not None:
+                r.append(0.30 - kena[3])
+        geser.append(max(r) + 0.003 - jari[di].min() if r else np.nan)
+    geser = np.array(geser)
+    ada = np.isfinite(geser)
+    if not ada.any():
+        return parts
+    geser = np.interp(tengah, tengah[ada], geser[ada])
+    for _ in range(3):
+        w = np.pad(geser, 1, mode="edge")
+        geser = (w[:-2] + 2 * w[1:-1] + w[2:]) / 4
+    k = np.interp(sudut, tengah, geser) * (1 - sstep(0.85, 1.25, np.abs(sudut)))
+    q = q + (np.sin(sudut)[:, None] * M.X + np.cos(sudut)[:, None] * M.Z) * k[:, None]
+    print("HEADPHONE geser puncak %.1f mm" % (1000 * np.interp(0, tengah, geser)), flush=True)
+    akhir = np.cumsum([len(p.v) for p in parts])[:-1]
+    return [p.salin(v) for p, v in zip(parts, np.split(q + M.c, akhir))]
 
 
 def kerudung(R, M, bv, bf, kepala, rng, gaya):
@@ -1372,9 +1396,10 @@ def kerudung(R, M, bv, bf, kepala, rng, gaya):
     R.tambah(V + N * (d * luar)[:, None], F, "kerudung", cetak=1.0)
 
 
-def buat_orang(nama, tokoh, pabrik, mats, kulit, foto):
+def buat_orang(nama, tokoh, pabrik, mats, kulit, isi, kepala, ukuran):
     t0 = time.time()
     dasar, ki, ka, pilihan = ORANG[nama]
+    import pov_hair as ph
     T, rows, pr = dict(TOKOH[dasar], **pilihan), tokoh[dasar], dasar in PEREMPUAN
     benih = list(ORANG).index(nama) + 1
     rng = np.random.default_rng(benih)
@@ -1399,26 +1424,40 @@ def buat_orang(nama, tokoh, pabrik, mats, kulit, foto):
                 R.potong(p)
     if not T.get("polos"):
         selempang(R, rows, pr, badan)
+    kain = BVHTree.FromPolygons(bv.tolist(), bf.tolist())
     for p in rows:
         if p.peran == "kalung":
             v = bentuk_badan(p.v, pr)
-            R.potong(p.salin(v + unit(v * [1, 1, 0]) * 0.006))
+            v = v + unit(v * [1, 1, 0]) * 0.006
+            tutup = np.mean([kain.ray_cast(Vector(q), Vector((q[0], q[1], 0)).normalized(), 0.05)[0] is not None for q in v])
+            if tutup < 0.3:                                                  # kalung yang tertutup baju hanya menyisakan bintik di kerah
+                R.potong(p.salin(v))
     # Kepala dan leher.
     toleh = putar_kepala(rng.normal(0, 0.10), rng.normal(0, 0.045), rng.normal(-0.02, 0.05))
-    kv, kf, yaw, V, F, P, uv, warna, m, ph = kepala_tokoh(R, rows, pr, T, toleh, kulit, foto)
-    H = Kepala(kv, kf, toleh, BVHTree.FromPolygons(np.concatenate([bv, P]).tolist(), bf.tolist() + (F + len(bv)).tolist()))
+    V, F, P, uv, warna, m = kepala_tokoh(dasar, rows, pr, T, toleh, kulit, isi[dasar], kepala, ukuran)
+    H = Kepala(V, F, toleh, BVHTree.FromPolygons(np.concatenate([bv, P]).tolist(), bf.tolist() + (F + len(bv)).tolist()))
     berhijab = T["rambut"].startswith("kerudung")
     bertopi = "topi" in T and T["topi"]
     if not berhijab:
-        b = sstep(-0.002, 0.008, ph.garis_rambut(H, V)) * (V[:, 2] > 1.56)
-        warna = warna * (1 - 0.96 * b[:, None]) + srgb_lin(T["kepala"]) * 0.55 * b[:, None]
+        g = ph.garis_rambut(H, V)
+        b = sstep(-0.002, 0.008, g) * (V[:, 2] > 1.56)
+        if bertopi:                                                          # inst_c dipakai topinya
+            warna = warna * (1 - 0.96 * b[:, None]) + srgb_lin(T["kepala"]) * 0.75 * b[:, None]
+        else:
+            warna = np.concatenate([warna, 1 - b[:, None]], 1)
         m = m * (1 - b)
+        P = P - normal(P, F) * (0.0020 * sstep(0.004, 0.022, g) * (V[:, 2] > 1.56))[:, None]    # kulit kepala di bawah massa rambutnya
     R.tambah(P, F, "wajah", uv, warna, m)
+    headphone = []
     for p in rows:
-        if p.peran in ("anting", "headphone") and not berhijab and T["rambut"] not in ("panjang", "ombak"):
-            v = bentuk_kepala(p.v, pr, yaw)
-            v = v + [0, 0.014, 0] if p.peran == "anting" else np.array(H.c) + (v - np.array(H.c)) * [1.06, 1.0, 1.10]
-            R.potong(p.salin(terap(toleh, v)))
+        if p.peran in ("anting", "headphone") and not (p.peran == "anting" and dasar == "jo") and not berhijab and T["rambut"] not in ("panjang", "ombak"):
+            v = bentuk_kepala(p.v, pr, muka_tokoh(rows, pr)[2])
+            v = v + [0, 0.014, 0] if p.peran == "anting" else np.array(H.c) + (v - np.array(H.c)) * [1.01, 1.0, 1.10]
+            p = p.salin(terap(toleh, v))
+            if p.peran == "anting":
+                R.potong(p)
+            else:
+                headphone.append(p)
     M = ph.Medan(H)
     groups = []
     if berhijab:
@@ -1426,6 +1465,12 @@ def buat_orang(nama, tokoh, pabrik, mats, kulit, foto):
     else:
         groups, massa = helai(T["rambut"], M, rng)
         V, F = selubung(massa, T["rambut"])
+        # Di belahan dan garis rambut massanya setipis satu helai dan tepinya kasar: benamkan, helai dan kulit kepala yang terlihat.
+        az, pol, r = M.angles(V)
+        tebal = r - M.kepala(az, np.minimum(pol, M.pmax))
+        V = V - unit(V - np.array(M.c)) * (0.0075 * (1 - sstep(0.003, 0.012, tebal)) * (pol < M.pmax))[:, None]
+        for p in pasang_headphone(headphone, M, V, F):
+            R.potong(p)
         if bertopi:                                                          # rambut di bawah topi berwarna tetap, inst_c dipakai topinya
             R.tambah(V, F, "barang", warna=srgb_lin(T["kepala"]) * 0.8)
             topi(R, M, 1.0)
@@ -1450,10 +1495,13 @@ def buat_orang(nama, tokoh, pabrik, mats, kulit, foto):
 def main():
     a = argparse.ArgumentParser()
     a.add_argument("--sumber", default="", help="Penonton.blend berisi sepuluh tokoh")
+    a.add_argument("--kepala", default="", help="human_base_meshes_bundle.blend (Blender Studio, CC0) untuk bentuk kepala")
     a.add_argument("--out", required=True)
     a.add_argument("--only", default="")
     a.add_argument("--merge", nargs="*", default=[], help="gabungkan berkas .blend hasil beberapa proses, tanpa membuat orang baru")
-    a = a.parse_args(sys.argv[sys.argv.index("--") + 1:])
+    pilihan, a = a, a.parse_args(sys.argv[sys.argv.index("--") + 1:])
+    if not a.merge and not (os.path.isfile(a.sumber or "") and os.path.isfile(a.kepala)):
+        pilihan.error("--sumber dan --kepala harus menunjuk ke berkas .blend yang ada (lihat README)")
     bpy.ops.wm.read_factory_settings(use_empty=True)
     names = [n for n in ORANG if not a.only or n in a.only.split(",")]
     if a.merge:
@@ -1461,11 +1509,12 @@ def main():
     else:
         tokoh, gambar = baca(a.sumber)
         busana, teduh = siapkan_busana(gambar["busana"])
-        wajah, kulit, foto = siapkan_wajah(gambar["wajah"], tokoh)
+        wajah, kulit, isi = siapkan_wajah(gambar["wajah"])
+        kepala, ukuran = pov_face.dasar(a.kepala), tuple(gambar["wajah"].size)
         mats = bahan({"busana": busana, "teduh": teduh, "wajah": wajah})
         pabrik = Pabrik(tokoh)
         for n in names:
-            buat_orang(n, tokoh, pabrik, mats, kulit, foto)
+            buat_orang(n, tokoh, pabrik, mats, kulit, isi, kepala, ukuran)
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(a.out), compress=True)
     print("TERSIMPAN", a.out)
