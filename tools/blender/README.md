@@ -74,13 +74,18 @@ pita LED di tribun, berkas lampu, kabut, kursi dan lantai bertekstur, serta peno
 
    ```
    blender --background --factory-startup --disable-autoexec --python tools/blender/pov_people.py -- \
-     --sumber <Penonton.blend> --out tools/blender/out/people.blend [--only luna,al2]
+     --sumber <Penonton.blend> --kepala <human_base_meshes_bundle.blend> --out tools/blender/out/people.blend [--only luna,al2]
    ```
 
-   Skrip ini membentuk ulang tiap tokoh menjadi badan perempuan atau laki-laki, merapikan pakaiannya, memberi rambut
-   helai atau kerudung (`pov_hair.py`), lalu membuat 24 penonton dan 2 musisi dalam pose berbeda. Daftarnya ada di
-   `ORANG`. `people.blend` tidak disimpan di repo. Untuk mempercepat, jalankan beberapa proses dengan `--only` lalu
-   satukan dengan `--merge`.
+   `--kepala` menunjuk ke Human Base Meshes milik Blender Studio (CC0, <https://download.blender.org/demo/asset-bundles/human-base-meshes/>),
+   juga tidak disimpan di repo.
+
+   Skrip ini membentuk ulang tiap tokoh menjadi badan perempuan atau laki-laki, merapikan pakaiannya, memberi kepala
+   yang dibentuk mengikuti foto wajahnya (`pov_face.py`) serta rambut helai atau kerudung (`pov_hair.py`), lalu membuat
+   24 penonton dan 2 musisi dalam pose berbeda. Daftarnya ada di `ORANG`. Bila foto wajah diganti, titik mata, hidung,
+   mulut, rahang, dan alis di `pov_face.py` (`FOTO`, `ALIS`, `UJUNG`) harus dibaca ulang dari foto yang baru.
+   `people.blend` tidak disimpan di repo. Untuk mempercepat, jalankan beberapa proses dengan `--only` lalu satukan
+   dengan `--merge`.
 
 2. **Render** semua konser (±2 menit per zona di Intel Arc; zona yang sudah selesai dilewati):
 
