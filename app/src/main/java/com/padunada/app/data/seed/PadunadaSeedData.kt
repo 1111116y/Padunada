@@ -20,12 +20,29 @@ import com.padunada.app.model.AuthProvider
 import com.padunada.app.model.UserAccount
 import com.padunada.app.model.UserRole
 
+/** Bagian jadwal yang bisa berubah menurut sumber resmi, tanpa data tiket dan kursi. */
+data class ScheduleFacts(
+    val venueName: String,
+    val venueTypeLabel: String,
+    val venueFamily: VenueFamily,
+    val promoter: String,
+    val officialChannel: String,
+    val availabilityStatus: TicketAvailabilityStatus,
+    val statusNote: String = "",
+    val officialGuidance: String = ""
+) {
+    constructor(c: Concert) : this(
+        c.venueName, c.venueTypeLabel, c.venueFamily, c.promoter, c.officialChannel, c.availabilityStatus,
+        c.statusNote, c.officialGuidance
+    )
+}
+
 object PadunadaSeedData {
     /**
      * Naikkan setiap kali katalog contoh (konser, band) diubah, agar perangkat yang sudah punya data
      * tersimpan ikut menerima koreksi untuk konser yang belum diubah di perangkat itu.
      */
-    const val SEED_VERSION = 7
+    const val SEED_VERSION = 8
 
     // ---- Akun demo (kredensial uji, hanya untuk simulasi) ----
     const val DEMO_AUDIENCE_ID = "acc-demo-raka"
@@ -90,11 +107,15 @@ object PadunadaSeedData {
     private const val SIMULATION_SOURCE = "Data simulasi Padunada (tanpa sumber eksternal)"
     private const val SNAPSHOT = "29 Nov 2026 • 14:00 WIB"
 
+    /** Jadwal yang dicek ulang ke situs resmi atau penjual tiketnya. */
+    private const val RECHECKED = "30 Des 2026 • 16:00 WIB"
+
     /** Penanda jujur untuk acara yang jam pertunjukannya belum diumumkan sumber resmi. */
     private fun timeNotAnnounced(zone: String) = "Jam belum diumumkan • $zone"
 
     /**
-     * Jadwal resmi dari lampiran "Panduan Tiket dan Jadwal Konser" (snapshot 29 Nov 2026).
+     * Jadwal resmi dari lampiran "Panduan Tiket dan Jadwal Konser" (snapshot 29 Nov 2026), ditambah konser
+     * yang diumumkan sesudahnya (lihat [RECHECKED]).
      * Denah dan kategori belum dimodelkan, jadi acara tampil dengan keterangan "Denah belum tersedia"
      * dan penonton diarahkan ke kanal resmi.
      */
@@ -114,7 +135,8 @@ object PadunadaSeedData {
         promoter: String = NOT_LISTED,
         artistIds: List<String> = emptyList(),
         availability: TicketAvailabilityStatus = TicketAvailabilityStatus.CHECK_OFFICIAL,
-        statusNote: String = ""
+        statusNote: String = "",
+        lastUpdated: String = SNAPSHOT
     ) = Concert(
         id = id,
         title = title,
@@ -136,7 +158,7 @@ object PadunadaSeedData {
         hasFloorPlan = false,
         statusNote = statusNote,
         officialGuidance = "Denah dan kategori tiket belum tersedia.",
-        lastUpdated = SNAPSHOT
+        lastUpdated = lastUpdated
     )
 
     fun buildSeatGrid(
@@ -840,16 +862,16 @@ object PadunadaSeedData {
             stageConfig = StageConfig.STAGE_360,
             dateLabel = "16–17 Jan 2027",
             timeAndTimezone = "19.00 WIB",
-            promoter = NOT_LISTED,
-            officialChannel = "Situs konser",
+            promoter = "AEG Presents Asia, PK Entertainment & Sound Rhythm",
+            officialChannel = "Situs konser / LOKET",
             sourceUrl = "https://bigbanginjakarta.com/",
             editorialStatus = EditorialStatus.PUBLISHED,
-            availabilityStatus = TicketAvailabilityStatus.CHECK_OFFICIAL,
+            availabilityStatus = TicketAvailabilityStatus.LIMITED,
             hasFloorPlan = true,
             isTicketDataSimulated = true,
             hasSpatial360Badge = true,
-            statusNote = "17 Januari merupakan hari tambahan.",
-            lastUpdated = "29 Nov 2026 • 13:10 WIB",
+            statusNote = "17 Januari merupakan hari tambahan. Kursi tambahan dijual terbatas.",
+            lastUpdated = RECHECKED,
             categories = listOf(
                 TicketCategory(
                     id = "bb-cosmos-ring",
@@ -931,10 +953,11 @@ object PadunadaSeedData {
             officialChannel = "Situs konser / LOKET",
             sourceUrl = "https://enhypeninjakarta.com/",
             editorialStatus = EditorialStatus.PUBLISHED,
-            availabilityStatus = TicketAvailabilityStatus.CHECK_OFFICIAL,
+            availabilityStatus = TicketAvailabilityStatus.LIMITED,
             hasFloorPlan = true,
             isTicketDataSimulated = true,
-            lastUpdated = "29 Nov 2026 • 12:30 WIB",
+            statusNote = "Sebagian kategori habis.",
+            lastUpdated = RECHECKED,
             categories = listOf(
                 TicketCategory(
                     id = "enh-pink",
@@ -988,7 +1011,7 @@ object PadunadaSeedData {
             hasFloorPlan = false,
             statusNote = "Detail tiket menyusul.",
             officialGuidance = "Jadwal tercatat dari pengumuman iMe. Kategori tiket dan denah ditampilkan setelah diumumkan.",
-            lastUpdated = "29 Nov 2026 • 13:30 WIB",
+            lastUpdated = RECHECKED,
             categories = emptyList()
         ),
 
@@ -1013,7 +1036,7 @@ object PadunadaSeedData {
             availabilityStatus = TicketAvailabilityStatus.CHECK_OFFICIAL,
             hasFloorPlan = true,
             isTicketDataSimulated = true,
-            lastUpdated = "29 Nov 2026 • 11:45 WIB",
+            lastUpdated = RECHECKED,
             categories = listOf(
                 TicketCategory(
                     id = "pjf-festival",
@@ -1073,7 +1096,7 @@ object PadunadaSeedData {
             availabilityStatus = TicketAvailabilityStatus.CHECK_OFFICIAL,
             hasFloorPlan = true,
             isTicketDataSimulated = true,
-            lastUpdated = "29 Nov 2026 • 10:00 WIB",
+            lastUpdated = RECHECKED,
             categories = listOf(
                 TicketCategory(
                     id = "sav-ga",
@@ -1131,7 +1154,7 @@ object PadunadaSeedData {
             availabilityStatus = TicketAvailabilityStatus.CHECK_OFFICIAL,
             hasFloorPlan = true,
             isTicketDataSimulated = true,
-            lastUpdated = "29 Nov 2026 • 11:20 WIB",
+            lastUpdated = RECHECKED,
             categories = listOf(
                 TicketCategory(
                     id = "rb-fest",
@@ -1163,7 +1186,7 @@ object PadunadaSeedData {
             )
         ),
 
-        // 14. Maroon 5 — Jakarta
+        // 14. Maroon 5 — Jakarta (pindah dari JIS; id lama dipertahankan karena dipakai pesanan tersimpan)
         Concert(
             id = "maroon5-jis",
             title = "Maroon 5",
@@ -1171,27 +1194,29 @@ object PadunadaSeedData {
             artistIds = listOf("maroon-5"),
             artistNamesDisplay = "Maroon 5",
             city = "Jakarta",
-            venueName = "Jakarta International Stadium",
-            venueTypeLabel = "Stadion",
-            venueFamily = VenueFamily.STADIUM,
+            venueName = "Indonesia Arena",
+            venueTypeLabel = "Arena Indoor / GOR",
+            venueFamily = VenueFamily.INDOOR_ARENA,
             stageConfig = StageConfig.END_STAGE,
             dateLabel = "5 Feb 2027",
             timeAndTimezone = "19.00 WIB",
-            promoter = NOT_LISTED,
+            promoter = "TEM Presents",
             officialChannel = "Situs konser / tiket.com",
             sourceUrl = "https://maroon5jakarta2027.com/",
             editorialStatus = EditorialStatus.PUBLISHED,
             availabilityStatus = TicketAvailabilityStatus.CHECK_OFFICIAL,
             hasFloorPlan = true,
             isTicketDataSimulated = true,
-            lastUpdated = "29 Nov 2026 • 12:15 WIB",
+            statusNote = "Venue pindah dari Jakarta International Stadium ke Indonesia Arena.",
+            officialGuidance = "Tanggal tidak berubah dan tiket yang sudah dibeli tetap berlaku. Nomor kursi baru tercantum di e-ticket.",
+            lastUpdated = RECHECKED,
             categories = listOf(
                 TicketCategory(
                     id = "m5-fest",
                     name = "Festival Standing",
                     price = 2_750_000L,
                     unitType = TicketUnitType.STANDING_OR_FREE,
-                    description = "Area berdiri utama di lapangan stadion.",
+                    description = "Area berdiri utama di lantai arena.",
                     remainingQuota = 92,
                     zoneNormX = 0.22f,
                     zoneNormY = 0.26f,
@@ -1219,6 +1244,17 @@ object PadunadaSeedData {
                         soldIds = setOf("A-04", "B-05")
                     )
                 )
+            ),
+            auditHistory = listOf(
+                ConcertAuditEntry(
+                    id = "aud-m5-1",
+                    fieldChanged = "Lokasi Venue",
+                    oldValue = "Jakarta International Stadium, Jakarta",
+                    newValue = "Indonesia Arena, Jakarta",
+                    sourceUrl = "https://maroon5jakarta2027.com/",
+                    adminName = "Dina Kusuma (Admin)",
+                    timestamp = RECHECKED
+                )
             )
         ),
 
@@ -1236,15 +1272,15 @@ object PadunadaSeedData {
             stageConfig = StageConfig.END_STAGE,
             dateLabel = "23 Jan 2027",
             timeAndTimezone = timeNotAnnounced("WIB"),
-            promoter = NOT_LISTED,
-            officialChannel = "Situs konser",
+            promoter = "Folagopro & Sound Rhythm",
+            officialChannel = "Situs konser / LOKET",
             sourceUrl = "https://westlifestadiumshowjkt.com/",
             editorialStatus = EditorialStatus.PUBLISHED,
-            availabilityStatus = TicketAvailabilityStatus.CHECK_OFFICIAL,
+            availabilityStatus = TicketAvailabilityStatus.LIMITED,
             hasFloorPlan = true,
             isTicketDataSimulated = true,
-            statusNote = "Tiket tambahan dijadwalkan 4 Desember 2026 pukul 14.00 WIB.",
-            lastUpdated = "29 Nov 2026 • 12:40 WIB",
+            statusNote = "Sebagian besar kategori habis. Tiket tambahan dijual sejak 4 Desember 2026.",
+            lastUpdated = RECHECKED,
             categories = listOf(
                 TicketCategory(
                     id = "wl-vvip",
@@ -1423,9 +1459,9 @@ object PadunadaSeedData {
             artistIds = emptyList(),
             artistNamesDisplay = "Lineup sesuai pengumuman penyelenggara",
             city = "Yogyakarta",
-            venueName = "Venue belum tercantum",
-            venueTypeLabel = "Belum diketahui",
-            venueFamily = VenueFamily.OPEN_FIELD,
+            venueName = "Stadion Kridosono",
+            venueTypeLabel = "Stadion",
+            venueFamily = VenueFamily.STADIUM,
             stageConfig = StageConfig.END_STAGE,
             dateLabel = "18 Des 2026",
             timeAndTimezone = "14.00–22.00 WIB",
@@ -1435,8 +1471,8 @@ object PadunadaSeedData {
             editorialStatus = EditorialStatus.NEEDS_CLARIFICATION,
             availabilityStatus = TicketAvailabilityStatus.DETAILS_COMING_SOON,
             hasFloorPlan = false,
-            statusNote = "Nama venue belum tercantum di panduan sumber (tercatat '-'). Perlu konfirmasi ke LotGig atau Infokonser sebelum terbit.",
-            lastUpdated = "29 Nov 2026 • 14:30 WIB",
+            statusNote = "LotGig sekarang mencantumkan Stadion Kridosono sebagai venue. Acaranya sudah lewat, jadi tentukan apakah jadwal ini masih perlu diterbitkan.",
+            lastUpdated = RECHECKED,
             categories = emptyList()
         ),
 
@@ -1596,7 +1632,17 @@ object PadunadaSeedData {
             artistNames = "Lineup sesuai pengumuman festival", city = "Jakarta", venueName = "JIExpo Kemayoran",
             venueFamily = VenueFamily.MULTI_STAGE, dateLabel = "25 Des 2026–5 Jan 2027", timeZone = "WIB",
             officialChannel = "Situs festival", sourceUrl = "https://bigbangfest.id/bbf-2026.html",
-            statusNote = "Pilih tiket konser untuk akses pertunjukan."
+            statusNote = "Pilih tiket konser untuk akses pertunjukan.",
+            lastUpdated = RECHECKED
+        ),
+        officialListing(
+            id = "sorak-sorai-fest-3", title = "Sorak Sorai Fest Vol. 3", eventType = "Festival musik",
+            artistNames = "NDX A.K.A., for Revenge, Guyon Waton, dan lainnya", city = "Jakarta",
+            venueName = "Taman Mini Indonesia Indah", venueFamily = VenueFamily.OPEN_FIELD,
+            dateLabel = "31 Des 2026–2 Jan 2027", timeZone = "WIB",
+            officialChannel = "Tiket TMII",
+            sourceUrl = "https://tiket.tamanmini.com/id/",
+            lastUpdated = RECHECKED
         ),
 
         // ---- Lampiran md: jadwal konser 2027 (snapshot 29 Nov 2026) ----
@@ -1604,41 +1650,102 @@ object PadunadaSeedData {
             id = "nflying-surabaya-2027", title = "N.Flying - Into REM", eventType = "Konser",
             artistNames = "N.Flying", city = "Surabaya", venueName = "Jawa Pos Arena",
             venueFamily = VenueFamily.INDOOR_ARENA, dateLabel = "8 Jan 2027", timeZone = "WIB",
-            officialChannel = "Situs konser", sourceUrl = "https://nflyingsurabaya2027.com/"
+            officialChannel = "Situs konser / LOKET", sourceUrl = "https://nflyingsurabaya2027.com/",
+            promoter = "Karalas Live",
+            lastUpdated = RECHECKED
         ),
         officialListing(
             id = "ruang-bermusik-2027", title = "Ruang Bermusik", eventType = "Festival musik",
-            artistNames = "Lineup sesuai pengumuman penyelenggara", city = "Tasikmalaya",
-            venueName = "Venue belum tercantum", venueFamily = VenueFamily.OPEN_FIELD,
+            artistNames = "Sal Priadi, Denny Caknan, for Revenge, dan lainnya", city = "Tasikmalaya",
+            venueName = "Lanud Wiriadinata", venueFamily = VenueFamily.OPEN_FIELD,
             dateLabel = "9 Jan 2027", timeZone = "WIB", time = "14.00–22.00 WIB",
             officialChannel = "Snaptix", sourceUrl = "https://snaptix.id/events/ruang-bermusik-2027",
-            statusNote = "Nama venue belum tercantum di panduan sumber."
+            promoter = "Ruang Bermusik",
+            lastUpdated = RECHECKED
         ),
         officialListing(
             id = "nflying-jakarta-2027", title = "N.Flying - Into REM", eventType = "Konser",
             artistNames = "N.Flying", city = "Jakarta", venueName = "GBK Basket Hall",
             venueFamily = VenueFamily.INDOOR_ARENA, dateLabel = "10 Jan 2027", timeZone = "WIB",
-            officialChannel = "Situs konser", sourceUrl = "https://nflyingjakarta2027.com/"
+            officialChannel = "Situs konser / LOKET", sourceUrl = "https://nflyingjakarta2027.com/",
+            promoter = "Karalas Live",
+            lastUpdated = RECHECKED
         ),
         officialListing(
             id = "sienna-spiro-jkt", title = "Sienna Spiro - My House Tour", eventType = "Konser",
             artistNames = "Sienna Spiro", city = "Jakarta", venueName = "Bengkel Space",
             venueFamily = VenueFamily.CLUB_INTIMATE, dateLabel = "12 Jan 2027", timeZone = "WIB",
             officialChannel = "Ismaya Live", sourceUrl = "https://ismayalive.com/siennaspirojkt",
-            promoter = "Ismaya Live"
+            promoter = "Ismaya Live",
+            availability = TicketAvailabilityStatus.SOLD_OUT,
+            lastUpdated = RECHECKED
+        ),
+        officialListing(
+            id = "sound-groove-festival-5", title = "Sound Groove Festival Vol. 5", eventType = "Festival musik",
+            artistNames = ".Feast, The Panturas, Idgitaf, dan lainnya", city = "Tangerang",
+            venueName = "Uptown Park Summarecon Mall Serpong", venueFamily = VenueFamily.PLAZA_PUBLIC,
+            dateLabel = "16 Jan 2027", timeZone = "WIB", time = "13.00–23.00 WIB",
+            officialChannel = "GOERS",
+            sourceUrl = "https://www.goersapp.com/events/sound-groove-festival-vol-5--soundgroovefestivalvol5",
+            lastUpdated = RECHECKED
+        ),
+        officialListing(
+            id = "buzz-youth-fest-5", title = "Buzz Youth Fest #5", eventType = "Festival musik",
+            artistNames = "Sheila on 7, Kahitna, MALIQ & D'Essentials, dan lainnya", city = "Palembang",
+            venueName = "Stadion Gelora Sriwijaya", venueFamily = VenueFamily.STADIUM,
+            dateLabel = "16 Jan 2027", timeZone = "WIB",
+            officialChannel = "Situs festival",
+            sourceUrl = "https://buzzyouthfest.com/",
+            promoter = "Hectic Creative",
+            artistIds = listOf("sheila-on-7"),
+            availability = TicketAvailabilityStatus.LIMITED,
+            statusNote = "Situs resmi menampilkan tiket bundling.",
+            lastUpdated = RECHECKED
         ),
         officialListing(
             id = "lalala-fest-2027", title = "LaLaLa Festival - Olivia Dean, Jungle, dan lainnya",
-            eventType = "Festival musik", artistNames = "Olivia Dean, Jungle, dan lainnya", city = "Tangerang",
+            eventType = "Festival musik", artistNames = "Olivia Dean, Jungle, St. Vincent, dan lainnya", city = "Tangerang",
             venueName = "ICE BSD", venueFamily = VenueFamily.HALL_CONVENTION,
             dateLabel = "17 Jan 2027", timeZone = "WIB", officialChannel = "Situs festival",
-            sourceUrl = "https://lalalafest.com/jakarta", promoter = "PK Entertainment"
+            sourceUrl = "https://lalalafest.com/jakarta", promoter = "PK Entertainment",
+            lastUpdated = RECHECKED
+        ),
+        officialListing(
+            id = "akmu-akdongdeul-jkt", title = "AKMU - AKDONGDEUL", eventType = "Konser",
+            artistNames = "AKMU", city = "Jakarta",
+            venueName = "The Kasablanka Hall", venueFamily = VenueFamily.HALL_CONVENTION,
+            dateLabel = "23 Jan 2027", timeZone = "WIB", time = "19.00–21.00 WIB",
+            officialChannel = "LOKET",
+            sourceUrl = "https://www.loket.com/event/akmu-asia-tour-2027-akdongdeul-in-jakarta_wJDg",
+            promoter = "Dream Factory Entertainment",
+            lastUpdated = RECHECKED
+        ),
+        officialListing(
+            id = "mandopop-gala-2027", title = "A Gala Mandopop Evening", eventType = "Konser",
+            artistNames = "Hai Lai A Mu, Nicholas Teo, Desy Huang", city = "PIK 2",
+            venueName = "NICE", venueFamily = VenueFamily.HALL_CONVENTION,
+            dateLabel = "24 Jan 2027", timeZone = "WIB",
+            officialChannel = "Situs konser / ADDTix",
+            sourceUrl = "https://mandopopgala.com/",
+            promoter = "Color Asia Live",
+            lastUpdated = RECHECKED
+        ),
+        officialListing(
+            id = "twilite-beatles-queen-2027", title = "Twilite Orchestra - The Beatles & Queen", eventType = "Konser",
+            artistNames = "Twilite Orchestra, Marcello Tahitoe, Sandhy Sondoro", city = "Jakarta",
+            venueName = "Tennis Indoor Senayan", venueFamily = VenueFamily.INDOOR_ARENA,
+            dateLabel = "24 Jan 2027", timeZone = "WIB", time = "19.30 WIB (open gate 16.00)",
+            officialChannel = "TipTip",
+            sourceUrl = "https://www.idntimes.com/hype/entertainment/ludes-12-menit-twilite-orchestra-the-beatles-queen-jakarta-tambah-jadwal-00-tdr9z-nc31m1",
+            statusNote = "Jadwal tambahan.",
+            lastUpdated = RECHECKED
         ),
         officialListing(
             id = "campur-campur-fest", title = "Campur-Campur Fest", eventType = "Festival musik",
-            artistNames = "Lineup sesuai pengumuman penyelenggara", city = "Makassar", venueName = "Phinisi Point",
+            artistNames = "Afgan, BCL, Kangen Band", city = "Makassar", venueName = "Phinisi Point",
             venueFamily = VenueFamily.MALL_ATRIUM, dateLabel = "24 Jan 2027", timeZone = "WITA", time = "13.00–23.00 WITA",
-            officialChannel = "Artatix", sourceUrl = "https://artatix.co.id/event/campur-campur_fest"
+            officialChannel = "Artatix", sourceUrl = "https://artatix.co.id/event/campur-campur_fest",
+            lastUpdated = RECHECKED
         ),
         officialListing(
             id = "nancy-ajram-jkt-2027", title = "Nancy Ajram", eventType = "Konser",
@@ -1646,19 +1753,74 @@ object PadunadaSeedData {
             venueFamily = VenueFamily.INDOOR_ARENA, dateLabel = "30 Jan 2027", timeZone = "WIB", time = "15.00–22.00 WIB",
             officialChannel = "Traveloka",
             sourceUrl = "https://www.traveloka.com/id-id/activities/indonesia/product/nancy-ajram-live-in-jakarta-2027-tickets-8745573405209",
-            promoter = "Rajawali Indonesia"
+            promoter = "Rajawali Indonesia",
+            lastUpdated = RECHECKED
+        ),
+        officialListing(
+            id = "exo-kase-silent-city-jkt", title = "EXO-KASE - SILENT CITY", eventType = "Fancon",
+            artistNames = "EXO-KASE", city = "Jakarta",
+            venueName = "Beach City International Stadium", venueFamily = VenueFamily.INDOOR_ARENA,
+            dateLabel = "30 Jan 2027", timeZone = "WIB", time = "19.00 WIB",
+            officialChannel = "Situs konser",
+            sourceUrl = "https://kaisehunjakarta2027.com/",
+            promoter = "CK Star Entertainment",
+            lastUpdated = RECHECKED
+        ),
+        officialListing(
+            id = "kadin-fest-bekasi-2027", title = "KADIN Fest Bekasi", eventType = "Festival musik",
+            artistNames = "Slank, Kotak, Tipe-X, dan lainnya", city = "Bekasi",
+            venueName = "Transera Waterpark", venueFamily = VenueFamily.OPEN_FIELD,
+            dateLabel = "30–31 Jan 2027", timeZone = "WIB",
+            officialChannel = "Situs festival / GOERS",
+            sourceUrl = "https://kadinfest.id/",
+            lastUpdated = RECHECKED
+        ),
+        officialListing(
+            id = "txt-steal-the-wind-jkt", title = "TOMORROW X TOGETHER - STEAL THE WIND", eventType = "Konser",
+            artistNames = "TOMORROW X TOGETHER", city = "Jakarta",
+            venueName = "Beach City International Stadium", venueFamily = VenueFamily.INDOOR_ARENA,
+            dateLabel = "20 Mar 2027", timeZone = "WIB", time = "19.00 WIB",
+            officialChannel = "iMe Indonesia",
+            sourceUrl = "https://rri.co.id/hiburan/2940305/siap-siap-war-tiket-txt-akan-gelar-konser-di-jakarta-tahun-2027",
+            promoter = "iMe Indonesia",
+            lastUpdated = RECHECKED
+        ),
+        officialListing(
+            id = "larc-en-ciel-beyond-jkt", title = "L'Arc-en-Ciel - BEYOND", eventType = "Konser",
+            artistNames = "L'Arc-en-Ciel", city = "Jakarta",
+            venueName = "Stadion Madya GBK", venueFamily = VenueFamily.STADIUM,
+            dateLabel = "27 Mar 2027", timeZone = "WIB",
+            officialChannel = "Situs konser",
+            sourceUrl = "https://larc-en-ciel-jakarta.com/",
+            promoter = "TEM Presents & Live Nation",
+            statusNote = "Bagian dari tur ulang tahun ke-35.",
+            lastUpdated = RECHECKED
+        ),
+        officialListing(
+            id = "toto-50th-jkt", title = "TOTO - 50th Anniversary Tour", eventType = "Konser",
+            artistNames = "TOTO", city = "Jakarta",
+            venueName = "Beach City International Stadium", venueFamily = VenueFamily.INDOOR_ARENA,
+            dateLabel = "2 Apr 2027", timeZone = "WIB",
+            officialChannel = "Situs konser",
+            sourceUrl = "https://totojkt.com/",
+            promoter = "Color Asia Live",
+            lastUpdated = RECHECKED
         ),
         officialListing(
             id = "the-script-jkt-2027", title = "The Script - Man in the Arena", eventType = "Konser",
-            artistNames = "The Script", city = "Jakarta", venueName = "Indonesia Arena",
+            artistNames = "The Script, The Calling", city = "Jakarta", venueName = "Indonesia Arena",
             venueFamily = VenueFamily.INDOOR_ARENA, dateLabel = "3 Apr 2027", timeZone = "WIB",
-            officialChannel = "Situs konser / TipTip", sourceUrl = "https://thescriptjkt.com/"
+            officialChannel = "Situs konser / TipTip", sourceUrl = "https://thescriptjkt.com/",
+            promoter = "Color Asia Live",
+            lastUpdated = RECHECKED
         ),
         officialListing(
             id = "m2m-two-tour-jkt", title = "M2M - TWO. Tour", eventType = "Konser",
             artistNames = "M2M", city = "Jakarta", venueName = "Tennis Indoor Senayan",
             venueFamily = VenueFamily.INDOOR_ARENA, dateLabel = "10 Apr 2027", timeZone = "WIB",
-            officialChannel = "Situs konser / LOKET", sourceUrl = "https://m2minjakarta.com/"
+            officialChannel = "Situs konser / LOKET", sourceUrl = "https://m2minjakarta.com/",
+            promoter = "Akselerasi Entertainment",
+            lastUpdated = RECHECKED
         ),
         officialListing(
             id = "nct-wish-face-our-wish", title = "NCT WISH - Face Our WISH", eventType = "Konser",
@@ -1666,15 +1828,47 @@ object PadunadaSeedData {
             venueFamily = VenueFamily.HALL_CONVENTION, dateLabel = "10 Apr 2027", timeZone = "WIB",
             officialChannel = "Weverse", sourceUrl = "https://weverse.io/nctwish/notice/39830?hl=ko",
             availability = TicketAvailabilityStatus.DETAILS_COMING_SOON,
-            statusNote = "Detail tiket menyusul."
+            statusNote = "Detail tiket menyusul.",
+            lastUpdated = RECHECKED
         ),
         officialListing(
             id = "java-jazz-2027", title = "Java Jazz Festival", eventType = "Festival musik",
-            artistNames = "Lineup sesuai pengumuman festival", city = "PIK 2", venueName = "NICE",
+            artistNames = "Tori Kelly, Vincen García, pami, dan lainnya", city = "PIK 2", venueName = "NICE",
             venueFamily = VenueFamily.MULTI_STAGE, dateLabel = "28–30 Mei 2027", timeZone = "WIB",
             officialChannel = "Situs festival",
-            // Link FAQ di md memakai subdomain acak (khjf893rjfe093.*); dipakai peta festival dari md yang sama.
-            sourceUrl = "https://www.javajazzfestival.com/page-festivalmap.php"
+            sourceUrl = "https://www.javajazzfestival.com/",
+            promoter = "Java Festival Production",
+            statusNote = "Tori Kelly tampil 29 Mei.",
+            lastUpdated = RECHECKED
+        )
+    )
+
+    /**
+     * Fakta jadwal versi data sebelumnya. Konser yang sudah dipesan di perangkat memakai salinan tersimpan; selama
+     * faktanya masih sama dengan ini (tidak diedit admin), salinan itu ikut menerima jadwal terbaru.
+     */
+    val previousSchedules: Map<String, ScheduleFacts> = mapOf(
+        "maroon5-jis" to ScheduleFacts(
+            venueName = "Jakarta International Stadium", venueTypeLabel = "Stadion", venueFamily = VenueFamily.STADIUM,
+            promoter = NOT_LISTED, officialChannel = "Situs konser / tiket.com",
+            availabilityStatus = TicketAvailabilityStatus.CHECK_OFFICIAL
+        ),
+        "westlife-25-gbk" to ScheduleFacts(
+            venueName = "Stadion Utama GBK", venueTypeLabel = "Stadion", venueFamily = VenueFamily.STADIUM,
+            promoter = NOT_LISTED, officialChannel = "Situs konser",
+            availabilityStatus = TicketAvailabilityStatus.CHECK_OFFICIAL,
+            statusNote = "Tiket tambahan dijadwalkan 4 Desember 2026 pukul 14.00 WIB."
+        ),
+        "bigbang-xx-cosmos" to ScheduleFacts(
+            venueName = "Jakarta International Stadium", venueTypeLabel = "Stadion Atap Tertutup", venueFamily = VenueFamily.STADIUM,
+            promoter = NOT_LISTED, officialChannel = "Situs konser",
+            availabilityStatus = TicketAvailabilityStatus.CHECK_OFFICIAL,
+            statusNote = "17 Januari merupakan hari tambahan."
+        ),
+        "enhypen-blood-saga" to ScheduleFacts(
+            venueName = "Jakarta International Stadium", venueTypeLabel = "Stadion Utama", venueFamily = VenueFamily.STADIUM,
+            promoter = "PK Entertainment", officialChannel = "Situs konser / LOKET",
+            availabilityStatus = TicketAvailabilityStatus.CHECK_OFFICIAL
         )
     )
 

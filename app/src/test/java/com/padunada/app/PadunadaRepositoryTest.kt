@@ -172,7 +172,8 @@ class PadunadaRepositoryTest {
             "joyland-sessions-2026", "kings-of-convenience-jkt", "dwp-2026", "jkt48-ayo-senyumlah",
             "the-script-jkt-2027", "nct-wish-face-our-wish", "java-jazz-2027", "malcolm-todd-jkt"
         ).forEach { id -> assertTrue("$id belum ada", concerts.any { it.id == id }) }
-        assertEquals(48, concerts.size)
+        assertEquals(59, concerts.size)
+        assertEquals("ID konser harus unik", concerts.size, concerts.map { it.id }.toSet().size)
         assertEquals(
             TicketAvailabilityStatus.SOLD_OUT,
             concerts.first { it.id == "jkt48-ayo-senyumlah" }.availabilityStatus
@@ -437,6 +438,60 @@ class PadunadaRepositoryTest {
         assertEquals("Judul Tersimpan", mergedBnd.title)
         // Jam yang memang diisi tetap dipertahankan.
         assertEquals("20.00 WIB", concerts.first { it.id == sore.id }.timeAndTimezone)
+    }
+
+    @Test
+    fun movedVenueReachesOrderedConcertAndItsTickets() {
+        val seed = com.padunada.app.data.seed.PadunadaSeedData.concerts
+        val m5 = seed.first { it.id == "maroon5-jis" }
+        val old = com.padunada.app.data.seed.PadunadaSeedData.previousSchedules.getValue(m5.id)
+        assertEquals("Indonesia Arena", m5.venueName)
+        assertEquals("Jakarta International Stadium", old.venueName)
+        // Salinan di perangkat: venue lama, sebagian kuota sudah terjual, dan promotor diedit admin.
+        val soldQuota = m5.categories.first().copy(remainingQuota = 1, description = "Area berdiri utama di lapangan stadion.")
+        val saved = m5.copy(
+            venueName = old.venueName, venueTypeLabel = old.venueTypeLabel, venueFamily = old.venueFamily,
+            promoter = "Promotor Editan Admin", statusNote = "", officialGuidance = "", auditHistory = emptyList(),
+            categories = listOf(soldQuota) + m5.categories.drop(1)
+        )
+        val order = com.padunada.app.data.seed.PadunadaSeedData.initialOrders.first()
+            .copy(concertId = m5.id, concertTitle = m5.title, venueName = old.venueName, city = "Jakarta")
+        val store = InMemoryStateStore()
+        store.save(
+            com.padunada.app.data.PadunadaSnapshot(
+                concerts = seed.map { if (it.id == m5.id) saved else it },
+                bands = com.padunada.app.data.seed.PadunadaSeedData.bands,
+                orders = listOf(order), reports = emptyList(), orderCounter = 270000, reportCounter = 9,
+                seedVersion = 7, modifiedConcertIds = listOf(m5.id)
+            )
+        )
+        val repo = PadunadaRepository(store)
+        val merged = repo.concerts.value.first { it.id == m5.id }
+        assertEquals("Indonesia Arena", merged.venueName)
+        assertEquals(m5.venueFamily, merged.venueFamily)
+        assertEquals(m5.statusNote, merged.statusNote)
+        assertEquals(m5.auditHistory, merged.auditHistory)
+        assertEquals("Promotor Editan Admin", merged.promoter)
+        assertEquals(1, merged.categories.first().remainingQuota)
+        assertEquals(m5.categories.first().description, merged.categories.first().description)
+        assertEquals("Indonesia Arena", repo.orders.value.first().venueName)
+        assertEquals(m5.statusNote, repo.orders.value.first().statusNote)
+    }
+
+    @Test
+    fun venueEditedByAdminSurvivesSeedUpgrade() {
+        val seed = com.padunada.app.data.seed.PadunadaSeedData.concerts
+        val m5 = seed.first { it.id == "maroon5-jis" }
+        val store = InMemoryStateStore()
+        store.save(
+            com.padunada.app.data.PadunadaSnapshot(
+                concerts = seed.map { if (it.id == m5.id) it.copy(venueName = "Venue Pilihan Admin") else it },
+                bands = com.padunada.app.data.seed.PadunadaSeedData.bands,
+                orders = emptyList(), reports = emptyList(), orderCounter = 270000, reportCounter = 9,
+                seedVersion = 7, modifiedConcertIds = listOf(m5.id)
+            )
+        )
+        assertEquals("Venue Pilihan Admin", PadunadaRepository(store).concerts.value.first { it.id == m5.id }.venueName)
     }
 
     @Test
