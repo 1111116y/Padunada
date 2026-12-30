@@ -1,6 +1,7 @@
 package com.padunada.app.data
 
 import com.padunada.app.data.seed.PadunadaSeedData
+import com.padunada.app.data.seed.ScheduleFacts
 import com.padunada.app.model.Band
 import com.padunada.app.model.BuyerReport
 import com.padunada.app.model.Concert
@@ -164,13 +165,19 @@ class PadunadaRepository(
             if (o.concertTitle != concert.title && withShortDash(o.concertTitle) == concert.title) {
                 updated = updated.copy(concertTitle = concert.title)
             }
+            // Venue pindah menurut data contoh terbaru: tiket yang sudah dibeli ikut menampilkan venue baru.
+            val previousVenue = PadunadaSeedData.previousSchedules[o.concertId]?.venueName
+            if (o.venueName == previousVenue && concert.venueName != previousVenue) {
+                updated = updated.copy(venueName = concert.venueName, city = concert.city, statusNote = concert.statusNote)
+            }
             updated
         }
     }
 
     /**
      * Konser yang diubah tetap memakai salinan tersimpan, kecuali koreksi data contoh: teks jam lama
-     * "Jam lihat sumber resmi" (bukan data asli) dan judul yang hanya beda tanda pisah ("—" menjadi "-").
+     * "Jam lihat sumber resmi" (bukan data asli), judul yang hanya beda tanda pisah ("—" menjadi "-"), dan
+     * fakta jadwal yang belum diedit admin.
      */
     private fun withSeedCorrections(saved: Concert, seed: Concert): Concert {
         var updated = saved
@@ -180,7 +187,35 @@ class PadunadaRepository(
         if (saved.title != seed.title && withShortDash(saved.title) == seed.title) {
             updated = updated.copy(title = seed.title)
         }
-        return updated
+        return withLatestSchedule(updated, seed)
+    }
+
+    /**
+     * Pakai jadwal terbaru per kolom: hanya kolom yang isinya masih sama dengan data versi sebelumnya, sehingga
+     * editan admin tetap. Kuota, kursi, dan harga di salinan tersimpan tidak disentuh.
+     */
+    private fun withLatestSchedule(saved: Concert, seed: Concert): Concert {
+        val old = PadunadaSeedData.previousSchedules[saved.id] ?: return saved
+        val now = ScheduleFacts(saved)
+        val new = ScheduleFacts(seed)
+        fun <T> pick(field: (ScheduleFacts) -> T): T = if (field(now) == field(old)) field(new) else field(now)
+        val updated = saved.copy(
+            promoter = pick { it.promoter },
+            officialChannel = pick { it.officialChannel },
+            availabilityStatus = pick { it.availabilityStatus },
+            statusNote = pick { it.statusNote },
+            officialGuidance = pick { it.officialGuidance },
+            lastUpdated = if (now == old) seed.lastUpdated else saved.lastUpdated
+        )
+        if (now.venueName != old.venueName || new.venueName == old.venueName) return updated
+        val descriptions = seed.categories.associate { it.id to it.description }
+        return updated.copy(
+            venueName = seed.venueName,
+            venueTypeLabel = seed.venueTypeLabel,
+            venueFamily = seed.venueFamily,
+            categories = saved.categories.map { c -> c.copy(description = descriptions[c.id] ?: c.description) },
+            auditHistory = seed.auditHistory + saved.auditHistory
+        )
     }
 
     private fun withShortDash(text: String) = text.replace(" — ", " - ")

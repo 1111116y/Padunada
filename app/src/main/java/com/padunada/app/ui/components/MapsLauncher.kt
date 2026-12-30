@@ -72,7 +72,23 @@ object VenueLocations {
         { n: String -> n.contains("Phinisi Point", true) } to
             "Phinisi Point Makassar",
         { n: String -> n.equals("NICE", true) } to
-            "NICE PIK 2 Lobby A"
+            "NICE PIK 2 Lobby A",
+        { n: String -> n.contains("Beach City International Stadium", true) } to
+            "Beach City International Stadium, Ancol, Jakarta Utara",
+        { n: String -> n.contains("Stadion Madya", true) } to
+            "Stadion Madya Gelora Bung Karno, Jakarta Pusat",
+        { n: String -> n.contains("Kasablanka Hall", true) } to
+            "The Kasablanka Hall, Jakarta Selatan",
+        { n: String -> n.contains("Uptown Park", true) } to
+            "Uptown Park Summarecon Mall Serpong",
+        { n: String -> n.contains("Gelora Sriwijaya", true) } to
+            "Stadion Gelora Sriwijaya, Jakabaring, Palembang",
+        { n: String -> n.contains("Taman Mini", true) } to
+            "Taman Mini Indonesia Indah, Jakarta Timur",
+        { n: String -> n.contains("Transera Waterpark", true) } to
+            "Transera Waterpark, Harapan Indah, Bekasi",
+        { n: String -> n.contains("Lanud Wiriadinata", true) } to
+            "Lanud Wiriadinata, Tasikmalaya"
     )
 
     /** true bila venue punya lokasi tepat yang sudah dicek (bukan pencarian "nama, kota"). */
