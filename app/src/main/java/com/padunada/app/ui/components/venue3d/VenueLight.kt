@@ -31,8 +31,34 @@ class VenueLight(
 
         /** Muat cahaya satu konser. Null bila belum dipanggang, rusak, atau denahnya sudah berubah sejak dipanggang. */
         fun load(context: Context, concert: Concert): VenueLight? = runCatching {
-            context.assets.open(path(concert.id)).use { decode(it, VenuePhotos.layoutHash(concert)) }
+            context.assets.open(path(concert.id)).use { decode(it, layoutHash(concert)) }
         }.getOrNull()
+
+        /**
+         * Sidik denah: jenis venue, panggung, zona, dan kursi. Bila admin mengubah denah setelah cahayanya
+         * dipanggang, sidiknya berbeda dan mode 3D kembali memakai rumus cahaya biasa.
+         */
+        fun layoutHash(concert: Concert): String {
+            val sb = StringBuilder()
+            sb.append(concert.venueFamily.name).append('|').append(concert.stageConfig.name)
+            concert.categories.forEach { c ->
+                sb.append('|').append(c.id).append(':').append(c.unitType.name)
+                    .append(':').append(fmt(c.zoneNormX)).append(',').append(fmt(c.zoneNormY))
+                    .append(',').append(fmt(c.zoneNormW)).append(',').append(fmt(c.zoneNormH))
+                    .append(':').append(fmt(c.elevationMeters))
+                c.seats.forEach { s -> sb.append(';').append(s.id) }
+                c.tableUnits.forEach { u -> sb.append(';').append(u.id) }
+            }
+            // FNV-1a 64-bit: stabil di JVM dan Android, tanpa dependensi.
+            var h = -0x340d631b7bdddcdbL
+            for (ch in sb) {
+                h = h xor ch.code.toLong()
+                h *= 0x100000001b3L
+            }
+            return java.lang.Long.toHexString(h)
+        }
+
+        private fun fmt(f: Float) = String.format(java.util.Locale.ROOT, "%.4f", f)
 
         fun decode(input: InputStream, layoutHash: String): VenueLight {
             val buf = ByteBuffer.wrap(DataInputStream(GZIPInputStream(input.buffered())).readBytes()).order(ByteOrder.LITTLE_ENDIAN)

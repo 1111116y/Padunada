@@ -1,5 +1,5 @@
 """
-Visual layar LED untuk render POV (dipakai `pov_render.py`): layar utama, layar samping potret, dan pita LED tribun.
+Visual layar LED untuk mode 3D: layar utama, layar samping potret, dan pita LED tribun.
 Hanya teks polos dan bentuk abstrak - tanpa logo, foto, atau wajah artis.
 
   python tools/blender/pov_art.py --out tools/blender/out/art [konser ...]

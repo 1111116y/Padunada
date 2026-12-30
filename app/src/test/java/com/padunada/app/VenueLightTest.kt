@@ -5,7 +5,6 @@ import com.padunada.app.ui.components.venue3d.Vec3
 import com.padunada.app.ui.components.venue3d.VenueLayout
 import com.padunada.app.ui.components.venue3d.VenueLight
 import com.padunada.app.ui.components.venue3d.VenueModel
-import com.padunada.app.ui.components.venue3d.VenuePhotos
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -26,7 +25,7 @@ class VenueLightTest {
             val concert = concerts[file.nameWithoutExtension]
             assertNotNull("cahaya untuk konser yang tidak ada: ${file.name}", concert)
             assertEquals("venue_light/${file.name}", VenueLight.path(concert!!.id))
-            val light = read(file, VenuePhotos.layoutHash(concert))
+            val light = read(file, VenueLight.layoutHash(concert))
             val layout = VenueLayout(concert)
             val points = layout.seats.map { it.pos } + layout.stageFocus +
                 layout.sections.values.mapNotNull { it.floor }.flatMap { listOf(Vec3(it.x0, 0f, it.z0), Vec3(it.x1, 0f, it.z1)) }
@@ -42,8 +41,8 @@ class VenueLightTest {
     fun audienceInFrontOfTheScreenIsBrighterThanBehindIt() {
         files.forEach { file ->
             val concert = concerts.getValue(file.nameWithoutExtension)
-            val light = read(file, VenuePhotos.layoutHash(concert))
-            val screen = VenueModel(VenueLayout(concert), null, liveShow = true).stageScreens.first()
+            val light = read(file, VenueLight.layoutHash(concert))
+            val screen = VenueModel(VenueLayout(concert)).stageScreens.first()
             // Penonton menghadap layar dari arah z positif: sisi 5 (-z) menerima cahaya panggung.
             val front = stage(light, Vec3(screen.center.x, 3f, screen.center.z + 18f), side = 5)
             val behind = stage(light, Vec3(screen.center.x, 3f, screen.center.z - 12f), side = 5)

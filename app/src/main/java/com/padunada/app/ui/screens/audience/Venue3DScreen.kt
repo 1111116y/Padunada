@@ -4,9 +4,7 @@ import android.widget.Toast
 import com.padunada.app.ui.components.venue3d.VenueAsset
 import com.padunada.app.ui.components.venue3d.VenueCameras
 import com.padunada.app.ui.components.venue3d.VenueLight
-import com.padunada.app.ui.components.venue3d.VenuePhotos
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material3.CircularProgressIndicator
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +24,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +38,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -166,17 +166,11 @@ fun Venue3DScreen(
 
     val context = LocalContext.current
 
-    // Foto fotorealistis (render Blender) bila tersedia dan cocok dengan denah saat ini; selain itu 3D.
-    val photoKey = remember(concert) { VenuePhotos.layoutHash(concert) }
-    val photoLoad by produceState<PhotoLoad>(PhotoLoad.Loading, concert.id, photoKey) {
-        value = PhotoLoad.Done(withContext(Dispatchers.IO) { VenuePhotos.load(context, concert) })
-    }
-    var use3D by rememberSaveable(concertId) { mutableStateOf(false) }
-    // Zona/kursi/langkah terkini, dibawa saat berpindah antara mode Foto dan 3D.
+    // Zona dan langkah terkini, dipulihkan saat kembali dari Ringkasan atau setelah layar diputar.
     var curCat by rememberSaveable(concertId) { mutableStateOf(initialCategoryId) }
     var curPov by rememberSaveable(concertId) { mutableStateOf(startInPov) }
     val onSelection: (String?, Boolean) -> Unit = { c, pov -> curCat = c; curPov = pov }
-    // Kursi/jumlah/meja yang dipilih langsung di denah; dibawa saat berpindah Foto ⇄ 3D.
+    // Kursi/jumlah/meja yang dipilih langsung di denah.
     val pick = rememberSaveable(concertId, saver = VenuePick.Saver) {
         VenuePick(initialCategoryId, listOfNotNull(initialSeatId))
     }
@@ -191,31 +185,11 @@ fun Venue3DScreen(
             onProceedToSummary()
         }
     }
-    val photoSet = (photoLoad as? PhotoLoad.Done)?.set
-    if (photoLoad is PhotoLoad.Loading) {
-        Box(Modifier.fillMaxSize().background(DeepTealDark), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(color = VibrantOrange)
-        }
-        return
-    }
-    if (photoSet != null && !use3D) {
-        VenuePhotoContent(
-            concert = concert,
-            photos = photoSet,
-            initialCategoryId = curCat,
-            startInPov = curPov,
-            pick = pick,
-            onBack = onBack,
-            onOrder = onOrder,
-            onSwitchTo3D = { use3D = true },
-            onSelectionChange = onSelection
-        )
-        return
-    }
 
     // Model Blender (kota, arsitektur, tribun) diurai di latar; tampilkan layar muat sebentar.
     val family = concert.venueFamily
-    val assetState by produceState<AssetLoad>(AssetLoad.Loading, family, photoKey) {
+    val layoutKey = remember(concert) { VenueLight.layoutHash(concert) }
+    val assetState by produceState<AssetLoad>(AssetLoad.Loading, family, layoutKey) {
         value = withContext(Dispatchers.Default) { AssetLoad.Ready(VenueAsset.load(context, family), PeopleAsset.load(context), VenueLight.load(context, concert)) }
     }
     val ready = assetState as? AssetLoad.Ready
@@ -239,14 +213,8 @@ fun Venue3DScreen(
         pick = pick,
         onBack = onBack,
         onOrder = onOrder,
-        onSwitchToPhoto = if (photoSet != null) ({ use3D = false }) else null,
         onSelectionChange = onSelection
     )
-}
-
-private sealed interface PhotoLoad {
-    data object Loading : PhotoLoad
-    class Done(val set: VenuePhotos.PhotoSet?) : PhotoLoad
 }
 
 private sealed interface AssetLoad {
@@ -265,14 +233,13 @@ private fun Venue3DContent(
     pick: VenuePick,
     onBack: () -> Unit,
     onOrder: (TicketCategory) -> Unit,
-    onSwitchToPhoto: (() -> Unit)? = null,
-    onSelectionChange: (categoryId: String?, inView: Boolean) -> Unit = { _, _ -> }
+    onSelectionChange: (categoryId: String?, inView: Boolean) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val textMeasurer = rememberTextMeasurer()
     val layout = remember(concert) { VenueLayout(concert) }
-    val model = remember(layout, asset) { VenueModel(layout, asset, liveShow = true) }
+    val model = remember(layout, asset) { VenueModel(layout, asset) }
     val crowd = remember(model) { model.crowd() }
     val span = model.worldSpan
 
@@ -327,15 +294,17 @@ private fun Venue3DContent(
     var zoom by remember { mutableFloatStateOf(1f) }      // orbit: pengali jarak (<1 = mendekat)
     var povZoom by remember { mutableFloatStateOf(1f) }   // POV: pengali fokus lensa (>1 = mendekat)
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
-    val minOrbitDistance = max(6f, span * 0.12f)
     val maxOrbitDistance = span * 2.4f
+
+    /** Jarak terdekat saat zoom; pandangan yang sudah dekat (blok kursi) boleh lebih dekat lagi. */
+    fun minOrbitDistance(base: Float) = min(max(6f, span * 0.12f), max(5f, base * 0.4f))
 
     fun currentPose(): CameraPose {
         val base = flight.at(progress.value)
         return if (step == Step3D.VIEW) {
             base.look(dragYaw, dragPitch).let { it.copy(fovDeg = it.fovDeg / povZoom) }
         } else {
-            val p = base.orbit(dragYaw, dragPitch).zoom(zoom, minDistance = minOrbitDistance, maxDistance = maxOrbitDistance)
+            val p = base.orbit(dragYaw, dragPitch).zoom(zoom, minOrbitDistance((base.eye - base.target).length()), maxOrbitDistance)
             // Saat pengguna memutar/zoom, jaga mata kamera di atas kursi/penonton (tidak menembus tribun).
             val minY = p.target.y + 4f
             if ((zoom == 1f && dragPitch == 0f) || p.eye.y >= minY) return p
@@ -359,7 +328,7 @@ private fun Venue3DContent(
             povZoom = (povZoom * factor).coerceIn(base.fovDeg / 85f, base.fovDeg / 16f)
         } else {
             val d = (base.eye - base.target).length().coerceAtLeast(0.1f)
-            val lo = (minOrbitDistance / d).coerceAtMost(1f)
+            val lo = (minOrbitDistance(d) / d).coerceAtMost(1f)
             val hi = (maxOrbitDistance / d).coerceAtLeast(1f)
             zoom = (zoom / factor).coerceIn(lo, hi)
         }
@@ -406,6 +375,11 @@ private fun Venue3DContent(
             progress.snapTo(0f)
             progress.animateTo(1f, tween(durationMillis = if (toPov) 2600 else 1700, easing = FastOutSlowInEasing))
         }
+    }
+
+    fun enterZone(catId: String) {
+        selectedCatId = catId
+        goTo(Step3D.SEAT)
     }
 
     LaunchedEffect(Unit) {
@@ -568,8 +542,7 @@ private fun Venue3DContent(
                         }
                         val zoneId = layout.pickZone(origin, dir) ?: return@detectTapGestures
                         if (step == Step3D.SEAT && zoneId == selectedCatId) return@detectTapGestures
-                        selectedCatId = zoneId
-                        goTo(Step3D.SEAT)
+                        enterZone(zoneId)
                     }
                 }
         ) {
@@ -648,21 +621,6 @@ private fun Venue3DContent(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                 )
             }
-            if (onSwitchToPhoto != null) {
-                Spacer(Modifier.width(10.dp))
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = DeepTeal.copy(alpha = 0.88f),
-                    border = BorderStroke(1.dp, LightTeal.copy(alpha = 0.35f)),
-                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onSwitchToPhoto() }
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
-                        Icon(Icons.Rounded.PhotoCamera, contentDescription = null, tint = VibrantOrange, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Foto", color = CreamBackground, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
-                    }
-                }
-            }
         }
 
         if (step == Step3D.VIEW && (selectedSeat?.isRestrictedView == true || selectedCat?.isRestrictedView == true)) {
@@ -693,6 +651,7 @@ private fun Venue3DContent(
             selectedCat = selectedCat,
             selectedSeat = selectedSeat,
             pick = pick,
+            onZone = { enterZone(it) },
             onViewFromHere = { goTo(Step3D.VIEW) },
             onAnother = { goTo(Step3D.SEAT) },
             onOrder = onOrder,
@@ -766,6 +725,7 @@ private fun StepCard(
     selectedCat: TicketCategory?,
     selectedSeat: SeatItem?,
     pick: VenuePick,
+    onZone: (categoryId: String) -> Unit,
     onViewFromHere: () -> Unit,
     onAnother: () -> Unit,
     onOrder: (TicketCategory) -> Unit,
@@ -818,11 +778,18 @@ private fun StepCard(
                         color = DeepTeal
                     )
                     Text(
-                        "Ketuk zona untuk melihat harga dan sisa kuota. Geser untuk memutar, cubit untuk zoom.",
+                        "Ketuk zona di denah atau pilih di bawah. Geser untuk memutar, cubit untuk zoom.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MutedSlate
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.horizontalScroll(rememberScrollState())
+                    ) {
+                        concert.categories.forEach { c -> ZoneChip(c, selected = c.id == selectedCat?.id) { onZone(c.id) } }
+                    }
+                    Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         LegendDot(Palette.SeatAvailable.toColor(), "Tersedia")
                         LegendDot(Palette.Selected.toColor(), "Terpilih")
@@ -847,8 +814,6 @@ private fun StepCard(
                         concert = concert,
                         category = selectedCat,
                         pick = pick,
-                        colors = PickColors.Light,
-                        viewLabel = "POV",
                         onView = onViewFromHere,
                         onOrder = { onOrder(selectedCat) },
                         legend = {
@@ -890,13 +855,38 @@ private fun StepCard(
                         OrderButton(
                             orderable = concert.isOrderable && !selectedCat.isSoldOut,
                             count = count,
-                            colors = PickColors.Light,
                             onOrder = { onOrder(selectedCat) },
                             modifier = Modifier.weight(1.3f).height(50.dp)
                         )
                     }
                 }
             }
+        }
+    }
+}
+
+/** Pilihan zona di kartu langkah 1: nama dan harga, atau "Habis". */
+@Composable
+private fun ZoneChip(category: TicketCategory, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) VibrantOrange else SoftBeige,
+        border = BorderStroke(1.dp, if (selected) VibrantOrange else SubtleOutline),
+        modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick)
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Text(
+                category.name,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (selected) Color.White else DeepTeal,
+                maxLines = 1
+            )
+            Text(
+                if (category.isSoldOut) "Habis" else formatRupiah(category.price),
+                style = MaterialTheme.typography.labelSmall,
+                color = if (selected) Color.White else MutedSlate,
+                maxLines = 1
+            )
         }
     }
 }

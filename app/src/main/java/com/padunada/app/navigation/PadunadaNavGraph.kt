@@ -493,7 +493,7 @@ private fun PadunadaAppContent(viewModel: PadunadaViewModel) {
                         viewModel = viewModel,
                         onBack = { navController.popBackStack() },
                         onOpenVipSeatPicker = { catId ->
-                            // Kursi bernomor dipilih langsung di denah foto/3D (bukan halaman daftar kursi).
+                            // Kursi bernomor dipilih langsung di denah 3D (bukan halaman daftar kursi).
                             navController.navigate(PadunadaRoutes.venue3d(concertId, catId))
                         },
                         onProceedToSummary = {

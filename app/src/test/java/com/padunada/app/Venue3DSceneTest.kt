@@ -10,14 +10,12 @@ import com.padunada.app.ui.components.venue3d.SectionKind
 import com.padunada.app.ui.components.venue3d.InstanceBatch
 import com.padunada.app.ui.components.venue3d.PeopleAsset
 import com.padunada.app.ui.components.venue3d.Rgb
-import com.padunada.app.ui.components.venue3d.Templates
+import com.padunada.app.ui.components.venue3d.HeroTemplates
 import com.padunada.app.ui.components.venue3d.Vec3
 import com.padunada.app.ui.components.venue3d.VenueLayout
 import com.padunada.app.ui.components.venue3d.VenueAsset
 import com.padunada.app.ui.components.venue3d.VenueCameras
 import com.padunada.app.ui.components.venue3d.VenueModel
-import com.padunada.app.ui.components.venue3d.VenuePhotos
-import kotlinx.serialization.json.Json
 import com.padunada.app.model.StageConfig
 import com.padunada.app.model.VenueFamily
 import androidx.compose.ui.geometry.Offset
@@ -90,8 +88,7 @@ class Venue3DSceneTest {
         }
         // Kamera zona ada di belakang penonton: label zona dan label baris tidak menutupi kursi yang dipilih.
         val picked = layout.seats.filter { it.categoryId == "wl-vvip" && it.dataSeatId != null }.map { it.pos }
-        assertTrue("kamera di belakang blok", VenueCameras.focus(layout, "wl-vvip").eye.z > rect.z1)
-        assertTrue("info zona di belakang blok", layout.infoAnchor("wl-vvip")!!.z > rect.z1)
+        assertTrue("kamera di belakang blok", VenueCameras.focus(layout, "wl-vvip").eye.z > picked.maxOf { it.z } + 3f)
         assertTrue("pin zona di atas blok", section.labelAnchor.z in rect.z0..rect.z1)
         layout.rowAnchors("wl-vvip").forEach { (row, p) -> assertEquals("label baris $row", picked.minOf { it.x }, p.x, 0.01f) }
         // Tribun di belakang panggung kembali tertutup, dan tribun lain tetap sektor mangkuk.
@@ -112,27 +109,19 @@ class Venue3DSceneTest {
         }
     }
 
-    /**
-     * Sidik denah hanya mencakup data konser, jadi perubahan aturan di [VenueLayout] tidak membuatnya
-     * berbeda. Titik POV di meta foto harus tetap sama dengan yang dihitung aplikasi sekarang, dan mata
-     * panorama yang dipakai saat render tidak boleh berada di belakang panggung.
-     */
+    /** Mata POV tiap zona berada di sisi penonton: tidak di atas atau di belakang panggung. */
     @Test
-    fun renderedPhotosUseTheCurrentViewpoints() {
-        val root = java.io.File("src/main/assets/venue_photos")
-        val json = Json { ignoreUnknownKeys = true }
-        root.listFiles { f -> f.isDirectory && !f.name.endsWith(".tmp") }.orEmpty().forEach { dir ->
-            val layout = VenueLayout(concerts.first { it.id == dir.name })
-            val meta = json.decodeFromString(VenuePhotos.Meta.serializer(), java.io.File(dir, "meta.json").readText())
-            meta.zones.forEach { z ->
-                val now = VenueCameras.pov(layout, z.id, null)
-                assertTrue("POV ${dir.name}/${z.id}: foto ${z.pov.eye}, aplikasi ${now.eye}", dist(now.eye, z.pov.eye.toVec()) < 0.05f)
+    fun zoneViewpointsAreOnTheAudienceSideOfTheStage() {
+        concerts.filter { it.hasFloorPlan && it.categories.isNotEmpty() }.forEach { concert ->
+            val layout = VenueLayout(concert)
+            concert.categories.forEach { c ->
+                val eye = VenueCameras.pov(layout, c.id, null).eye
+                assertTrue("${concert.id}/${c.id}: POV di atas panggung", !layout.onStage(Vec3(eye.x, 0f, eye.z), 0f))
+                if (concert.stageConfig != StageConfig.STAGE_360 && concert.stageConfig != StageConfig.MULTI_STAGE) {
+                    assertTrue("${concert.id}/${c.id}: POV di belakang panggung", eye.z > layout.stageRects.first().z0)
+                }
             }
         }
-        val westlife = json.decodeFromString(VenuePhotos.Meta.serializer(), java.io.File(root, "westlife-25-gbk/meta.json").readText())
-        val layout = VenueLayout(concerts.first { it.id == "westlife-25-gbk" })
-        val eye = westlife.zones.first { it.id == "wl-vvip" }.panoEye!!
-        assertTrue("mata panorama wl-vvip di depan panggung", eye.z > layout.stageRects.maxOf { it.z1 })
     }
 
     @Test
@@ -148,6 +137,35 @@ class Venue3DSceneTest {
         val close = CameraPose.around(seat, CameraPose.yawFrom(layout.stageFocus, seat), 0.7f, 8f)
         val p2 = Projector(close, 1080f, 2000f)
         assertEquals("B-08", layout.pickDataSeat(vip.id, close.eye, p2.ray(p2.project(seat)!!)))
+    }
+
+    /** Di langkah "Pilih kursi" semua kursi bernomor terlihat di atas kartu, cukup besar, dan ketukannya tepat. */
+    @Test
+    fun numberedSeatsAreVisibleAndEasyToTapFromTheSeatStep() {
+        val w = 1080f
+        val h = 2200f
+        concerts.filter { it.hasFloorPlan }.forEach { concert ->
+            val layout = VenueLayout(concert)
+            concert.categories.filter { it.seats.isNotEmpty() }.forEach { c ->
+                val projector = Projector(VenueCameras.focus(layout, c.id), w, h)
+                val at = c.seats.associate { it.id to projector.project(layout.seatPosition(it.id)!! + Vec3(0f, 0.5f, 0f))!! }
+                at.forEach { (id, p) ->
+                    assertTrue("${c.id}/$id di luar layar: $p", p.x in w * 0.08f..w * 0.92f && p.y in h * 0.12f..h * 0.68f)
+                    assertEquals("ketukan ${c.id}", id, layout.pickDataSeat(c.id, projector.pose.eye, projector.ray(p)))
+                }
+                val info = projector.project(layout.infoAnchor(c.id)!!)!!
+                assertTrue("${c.id}: info zona menutupi kursi", info.y < at.values.minOf { it.y } - 20f)
+                val neighbours = c.seats.zipWithNext().filter { (a, b) -> a.row == b.row }
+                neighbours.forEach { (a, b) ->
+                    val apart = dist(layout.seatPosition(a.id)!!, layout.seatPosition(b.id)!!)
+                    assertTrue("${c.id}: ${a.id} dan ${b.id} terpisah $apart m", apart < 2f)
+                }
+                val turns = neighbours.map { (a, b) -> at.getValue(b.id).x > at.getValue(a.id).x }.distinct()
+                assertEquals("${c.id}: nomor kursi tidak urut", 1, turns.size)
+                val gap = neighbours.minOf { (a, b) -> (at.getValue(a.id) - at.getValue(b.id)).getDistance() }
+                assertTrue("${c.id}: jarak kursi $gap px", gap > 40f)
+            }
+        }
     }
 
     @Test
@@ -223,7 +241,7 @@ class Venue3DSceneTest {
         }
         assertTrue("baju penonton berwarna beda-beda", people.count { p -> p.far.indices.step(s).any { p.far[it + 6] == p.far[it + 7] && p.far[it + 7] == p.far[it + 8] && p.far[it + 6] > 0.5f } } >= 21)
         // Setiap penonton tetap ada tepat sekali, dan yang di dekat kamera memakai model rinci.
-        val crowd = InstanceBatch(Templates.person)
+        val crowd = InstanceBatch(HeroTemplates.crowd)
         repeat(60) { crowd.add(Vec3(0f, 0.08f, -it.toFloat()), 0f, Rgb(0.2f, 0.2f, 0.2f), 1f) }
         val batches = crowd.asPeople(people, Vec3(0f, 1.6f, 0f), near = 6f, mid = 17f)
         assertEquals(60, batches.sumOf { it.count })
@@ -233,7 +251,7 @@ class Venue3DSceneTest {
         val chosen = PeopleAsset.casting(people, crowd.toArray())
         chosen.toList().windowed(3).forEach { w -> assertEquals("berurutan: $w", 3, w.toSet().size) }
         assertTrue(chosen.none { it >= 21 })
-        val stage = InstanceBatch(Templates.person)
+        val stage = InstanceBatch(HeroTemplates.crowd)
         repeat(3) { stage.add(Vec3(it * 2f, 1f, 0f), 0f, Rgb(0.1f, 0.1f, 0.1f), InstanceBatch.PERFORMER_SCALE) }
         assertEquals(setOf(20, 21, 22), PeopleAsset.casting(people, stage.toArray()).toSet())
     }
@@ -244,7 +262,7 @@ class Venue3DSceneTest {
         concerts.filter { it.hasFloorPlan && it.categories.isNotEmpty() }.forEach { concert ->
             val layout = VenueLayout(concert)
             val o = InstanceBatch.STRIDE
-            val data = VenueModel(layout, liveShow = true).crowd().first.toArray()
+            val data = VenueModel(layout).crowd().first.toArray()
             val people = (data.indices step o).filter { data[it + 7] != InstanceBatch.PERFORMER_SCALE }.map { Vec3(data[it], data[it + 1], data[it + 2]) }
             assertTrue("${concert.id}: penonton di panggung", people.none { layout.onStage(it, 0.3f) })
             val sorted = people.sortedBy { it.x }
@@ -262,11 +280,10 @@ class Venue3DSceneTest {
     @Test
     fun ledImagesMatchTheConcertTitles() {
         val led = java.io.File("src/main/assets/led")
-        java.io.File("src/main/assets/venue_photos").listFiles { f -> f.isDirectory && !f.name.endsWith(".tmp") }.orEmpty().forEach { dir ->
-            val title = concerts.first { it.id == dir.name }.title
-            val crc = java.util.zip.CRC32().apply { update(title.toByteArray()) }.value
+        concerts.filter { it.hasFloorPlan && it.categories.isNotEmpty() }.forEach { concert ->
+            val crc = java.util.zip.CRC32().apply { update(concert.title.toByteArray()) }.value
             for (kind in listOf("main", "side", "ribbon")) {
-                val f = java.io.File(led, "${dir.name}_%08x_$kind.webp".format(crc))
+                val f = java.io.File(led, "${concert.id}_%08x_$kind.webp".format(crc))
                 assertTrue("${f.name} belum dibuat: python tools/blender/pov_art.py --app", f.exists())
             }
         }
@@ -293,37 +310,15 @@ class Venue3DSceneTest {
             // Aset harus menutupi tapak venue dari tata letak aplikasi (koordinat sama, tidak tergeser).
             val sample = concerts.firstOrNull { it.venueFamily == family && it.categories.isNotEmpty() }
             if (sample != null) {
-                val fp = VenueLayout(sample).footprint
+                val layout = VenueLayout(sample)
+                val fp = layout.footprint
                 assertTrue("${family.name}: aset tidak menutupi tapak", minX < fp.x0 && maxX > fp.x1)
-                val model = VenueModel(VenueLayout(sample), mesh)
-                assertTrue(model.staticMesh.size > mesh.size)
+                // Aset dipakai utuh; di stadion dan arena hanya lapangannya yang diganti lantai acara.
+                val kept = VenueModel(layout, mesh).staticMesh.size / mesh.size.toFloat()
+                assertTrue("${family.name}: aset terpakai $kept", kept > if (layout.isBowl) 0.85f else 1f)
             }
             // Bukit & batu karang sengaja terbenam sebagian; cukup pastikan tidak ada geometri liar.
             assertTrue("${family.name}: geometri terlalu jauh di bawah tanah", minY > -40f)
-        }
-    }
-
-    /**
-     * Setiap folder foto render Blender harus cocok dengan denah konser saat ini (sidik denah sama) dan
-     * lengkap: overview, foto zona, dan panorama untuk setiap kategori. Foto basi = aplikasi jatuh ke 3D.
-     */
-    @Test
-    fun renderedPhotosMatchTheirConcertLayouts() {
-        val root = java.io.File("src/main/assets/venue_photos")
-        val dirs = root.listFiles { f -> f.isDirectory && !f.name.endsWith(".tmp") }.orEmpty()
-        val concerts = PadunadaRepository().concerts.value.associateBy { it.id }
-        val json = Json { ignoreUnknownKeys = true }
-        dirs.forEach { dir ->
-            val concert = concerts[dir.name]
-            assertNotNull("foto untuk konser yang tidak ada: ${dir.name}", concert)
-            val meta = json.decodeFromString(VenuePhotos.Meta.serializer(), java.io.File(dir, "meta.json").readText())
-            assertEquals("sidik denah ${dir.name}", VenuePhotos.layoutHash(concert!!), meta.layoutHash)
-            assertTrue(java.io.File(dir, "overview.webp").isFile)
-            concert.categories.forEach { c ->
-                assertNotNull("zona ${c.id} di meta ${dir.name}", meta.zones.find { it.id == c.id })
-                assertTrue("zone_${c.id}.webp", java.io.File(dir, "zone_${c.id}.webp").isFile)
-                assertTrue("pano_${c.id}.webp", java.io.File(dir, "pano_${c.id}.webp").isFile)
-            }
         }
     }
 }

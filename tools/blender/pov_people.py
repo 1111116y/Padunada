@@ -1,5 +1,5 @@
 """
-Pustaka penonton konser untuk pov_render.py dan people_export.py, dari sepuluh tokoh dalam Penonton.blend.
+Pustaka penonton konser untuk people_export.py, dari sepuluh tokoh dalam Penonton.blend.
 
   blender --background --factory-startup --disable-autoexec --python tools/blender/pov_people.py -- \
       --sumber <Penonton.blend> --kepala <human_base_meshes_bundle.blend> --out tools/blender/out/people.blend [--only nama,nama]
@@ -1479,7 +1479,7 @@ def buat_orang(nama, tokoh, pabrik, mats, kulit, isi, kepala, ukuran):
     H.hapus()
     s = SKALA[pr]
     o = R.jadi(f"orang_{nama}", mats, s)
-    # Warna asli tokoh: bawaan bila objek dipakai tanpa instance, dan acuan variasi warna di pov_render.py.
+    # Warna asli tokoh: bawaan bila objek dipakai tanpa instance, dan acuan warna di people_export.py.
     for k, w in (("inst_col", T["kain"]), ("inst_b", T["bawah"]), ("inst_c", T["topi"] if bertopi else T["kepala"])):
         o[k] = [float(x) for x in srgb_lin(w)]
     o["inst_v"] = [1.0, 0.0, 0.0]

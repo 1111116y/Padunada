@@ -14,8 +14,7 @@ import com.padunada.app.model.TicketCategory
 import com.padunada.app.model.TicketUnitType
 
 /**
- * Pilihan pemesanan yang dibuat langsung di denah (mode foto maupun 3D): kursi bernomor, jumlah tiket,
- * atau meja/sesi. Disimpan di luar kedua mode agar berpindah Foto ⇄ 3D tidak menghapus pilihan.
+ * Pilihan pemesanan yang dibuat langsung di denah: kursi bernomor, jumlah tiket, atau meja/sesi.
  * Pilihan selalu milik satu zona; memilih di zona lain memulai dari kosong.
  */
 @Stable
