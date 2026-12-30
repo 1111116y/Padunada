@@ -213,16 +213,15 @@ class Venue3DSceneTest {
                 assertTrue("orang $i: telapak ${y.min()}", y.min() > -0.02f)
                 assertTrue("orang $i: lebar badan", mesh.indices.step(s).all { abs(mesh[it]) < 0.9f && abs(mesh[it + 2]) < 0.9f })
             }
-            // Yang dekat dan sedang bertekstur (r, g = koordinat atlas), yang jauh cukup warna titik.
-            listOf(who.near, who.mid).forEach { mesh ->
-                val textured = mesh.indices.step(s).filter { mesh[it + 10] == PeopleAsset.TEXTURED.toFloat() }
-                assertTrue("orang $i: tubuhnya bertekstur", textured.size > mesh.size / s * 0.9f)
-                assertTrue("orang $i: koordinat atlas", textured.all { mesh[it + 6] in 0f..1f && mesh[it + 7] in 0f..1f } && textured.map { mesh[it + 6] }.distinct().size > 100)
+            // Tubuhnya bidang polos yang warnanya ada di titik, dan normalnya sepanjang satu.
+            levels.forEach { mesh ->
+                val body = mesh.indices.step(s).filter { mesh[it + 10] == PeopleAsset.FACETED.toFloat() }
+                assertTrue("orang $i: bidang polos", body.size > mesh.size / s * 0.8f)
+                assertTrue("orang $i: warna", body.map { Triple(mesh[it + 6], mesh[it + 7], mesh[it + 8]) }.distinct().size > 20)
+                assertTrue("orang $i: normal", body.all { Vec3(mesh[it + 3], mesh[it + 4], mesh[it + 5]).length() in 0.95f..1.05f })
             }
-            assertTrue("orang $i: tingkat jauh tanpa tekstur", who.far.indices.step(s).none { who.far[it + 10] == PeopleAsset.TEXTURED.toFloat() })
         }
-        assertTrue("sebagian baju berwarna beda-beda", people.count { p -> p.far.indices.step(s).any { p.far[it + 6] == p.far[it + 7] && p.far[it + 7] == p.far[it + 8] && p.far[it + 6] > 0.5f } } >= 6)
-        assertTrue("atlas ada", java.io.File("src/main/assets/venues/people.webp").length() > 100_000)
+        assertTrue("baju penonton berwarna beda-beda", people.count { p -> p.far.indices.step(s).any { p.far[it + 6] == p.far[it + 7] && p.far[it + 7] == p.far[it + 8] && p.far[it + 6] > 0.5f } } >= 21)
         // Setiap penonton tetap ada tepat sekali, dan yang di dekat kamera memakai model rinci.
         val crowd = InstanceBatch(Templates.person)
         repeat(60) { crowd.add(Vec3(0f, 0.08f, -it.toFloat()), 0f, Rgb(0.2f, 0.2f, 0.2f), 1f) }

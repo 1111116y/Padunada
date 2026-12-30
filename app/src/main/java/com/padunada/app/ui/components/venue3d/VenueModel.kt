@@ -264,6 +264,8 @@ class VenueModel(
 
     /** Cahaya tiap panggung untuk shader (diisi saat panggung dibuat). */
     val stageGlows = ArrayList<StageGlow>()
+    /** Layar utama panggung ujung; kosong untuk panggung 360° yang layarnya melengkung. */
+    val stageScreens = ArrayList<StageScreen>()
 
     init {
         val mb = MeshBuilder()
@@ -938,6 +940,7 @@ class VenueModel(
             Mat.SCREEN, crop[0], crop[1], crop[2], crop[3]
         )
         stageGlows += StageGlow(Vec3(st.cx, sb + sh / 2f, zs + 1f), st.width)
+        stageScreens += StageScreen(Vec3(st.cx, sb + sh / 2f, zs), sw / 2f, sh / 2f, crop)
         // Layar samping potret di sisi yang tidak bersebelahan dengan panggung lain.
         val hasSides = layout.family in listOf(
             VenueFamily.INDOOR_ARENA, VenueFamily.STADIUM, VenueFamily.HALL_CONVENTION, VenueFamily.OPEN_FIELD, VenueFamily.MULTI_STAGE
@@ -1152,7 +1155,9 @@ class VenueModel(
             if (s.kind == SectionKind.RAKED_RECT) return@forEach
             val y = if (layout.family == VenueFamily.COASTAL_BEACH_CLUB) 0.56f else 0.09f
             // Kursi lantai membawa warna statusnya sendiri, seperti tribun.
-            if (!state.neutral && s.kind != SectionKind.SEATED_FLOOR) mb.flat(rect.x0, rect.z0, rect.x1, rect.z1, y, if (state.immersive) EventFloor else zoneColor(s, state))
+            if (!state.neutral && s.kind != SectionKind.SEATED_FLOOR) mb.with(if (state.immersive) Mat.ROUGH else Mat.MATTE) {
+                flat(rect.x0, rect.z0, rect.x1, rect.z1, y, if (state.immersive) EventFloor else zoneColor(s, state))
+            }
             // Bingkai pembatas (barikade) di tepi zona.
             val e = 0.12f
             val steel = if (liveShow) Barricade else Palette.Steel
@@ -1175,7 +1180,7 @@ class VenueModel(
     private companion object {
         val FloorBase = Rgb.hex(0x2F3A3E)
         /** Lantai pelindung acara yang menutup lapangan. */
-        val EventFloor = Rgb.hex(0x4A494E)
+        val EventFloor = Rgb.hex(0x3A393E)
         val Barricade = Rgb.hex(0x5C6068)
         /** Kain kursi abu-abu kebiruan saat dilihat dari kursi. */
         val SeatFabric = Rgb.hex(0x7C8799)
@@ -1219,8 +1224,8 @@ class VenueModel(
         val tables = InstanceBatch(if (liveShow) HeroTemplates.table else Templates.table)
         val r = Random(layout.concert.id.hashCode().toLong() * 31)
         val clothes = if (liveShow) listOf(
-            Rgb.hex(0x1E1E24), Rgb.hex(0x2B3A52), Rgb.hex(0x5E2630), Rgb.hex(0xB9B2A2), Rgb.hex(0x17332F),
-            Rgb.hex(0x24242B), Rgb.hex(0x55585E), Rgb.hex(0x8A4A22)
+            Rgb.hex(0xD9A441), Rgb.hex(0x3F5F9E), Rgb.hex(0x7A2E3A), Rgb.hex(0xE8DCC8), Rgb.hex(0x2B7A7F),
+            Rgb.hex(0x3A3F4E), Rgb.hex(0x7C5FB0), Rgb.hex(0xC4583A)
         ) else listOf(
             Rgb.hex(0x2B2A33), Rgb.hex(0x3E5C76), Rgb.hex(0x8C3B3B), Rgb.hex(0xF2E8CF), Rgb.hex(0x0B3D3B),
             Rgb.hex(0xE07A2E), Rgb.hex(0x6B6F73), Rgb.hex(0xF4F1EA)

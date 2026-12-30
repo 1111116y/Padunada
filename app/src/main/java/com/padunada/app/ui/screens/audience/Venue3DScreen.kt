@@ -3,6 +3,7 @@ package com.padunada.app.ui.screens.audience
 import android.widget.Toast
 import com.padunada.app.ui.components.venue3d.VenueAsset
 import com.padunada.app.ui.components.venue3d.VenueCameras
+import com.padunada.app.ui.components.venue3d.VenueLight
 import com.padunada.app.ui.components.venue3d.VenuePhotos
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material.icons.rounded.PhotoCamera
@@ -214,8 +215,8 @@ fun Venue3DScreen(
 
     // Model Blender (kota, arsitektur, tribun) diurai di latar; tampilkan layar muat sebentar.
     val family = concert.venueFamily
-    val assetState by produceState<AssetLoad>(AssetLoad.Loading, family) {
-        value = withContext(Dispatchers.Default) { AssetLoad.Ready(VenueAsset.load(context, family), PeopleAsset.load(context)) }
+    val assetState by produceState<AssetLoad>(AssetLoad.Loading, family, photoKey) {
+        value = withContext(Dispatchers.Default) { AssetLoad.Ready(VenueAsset.load(context, family), PeopleAsset.load(context), VenueLight.load(context, concert)) }
     }
     val ready = assetState as? AssetLoad.Ready
     if (ready == null) {
@@ -232,6 +233,7 @@ fun Venue3DScreen(
         concert = concert,
         asset = ready.mesh,
         spectators = ready.people,
+        light = ready.light,
         initialCategoryId = curCat,
         startInPov = curPov,
         pick = pick,
@@ -249,14 +251,15 @@ private sealed interface PhotoLoad {
 
 private sealed interface AssetLoad {
     data object Loading : AssetLoad
-    class Ready(val mesh: FloatArray?, val people: PeopleAsset.Crowd?) : AssetLoad
+    class Ready(val mesh: FloatArray?, val people: List<PeopleAsset.Person>?, val light: VenueLight?) : AssetLoad
 }
 
 @Composable
 private fun Venue3DContent(
     concert: Concert,
     asset: FloatArray?,
-    spectators: PeopleAsset.Crowd?,
+    spectators: List<PeopleAsset.Person>?,
+    light: VenueLight?,
     initialCategoryId: String?,
     startInPov: Boolean,
     pick: VenuePick,
@@ -444,7 +447,7 @@ private fun Venue3DContent(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(glView, model) {
+    LaunchedEffect(glView, model, light) {
         val view = glView ?: return@LaunchedEffect
         val show = withContext(Dispatchers.Default) {
             val theme = ShowThemes.of(concert.id)
@@ -454,7 +457,8 @@ private fun Venue3DContent(
                 theme, model.stageGlows, art.main(), art.side(), art.ribbon(),
                 tiers = if (layout.isBowl) layout.tiers else emptyList(),
                 room = model.interior?.rect,
-                people = spectators?.atlas
+                screens = model.stageScreens,
+                light = light
             )
         }
         view.renderer.submitStatic(
@@ -497,7 +501,7 @@ private fun Venue3DContent(
             } else {
                 seats.split(eye, 7f, listOf(HeroTemplates.seat), 24f, Templates.seatFar)
             }
-            val peopleBatches = if (spectators != null) people.asPeople(spectators.people, eye, 9f, if (pickingSeat) 45f else 18f)
+            val peopleBatches = if (spectators != null) people.asPeople(spectators, eye, 9f, if (pickingSeat) 45f else 18f)
             else if (pickingSeat) listOf(people) else people.split(eye, 9f, if (inPov) HeroTemplates.people else emptyList(), 35f, HeroTemplates.crowdFar)
             DynamicScene(model.zoneFloors(viewState), seatBatches + peopleBatches + tables)
         }

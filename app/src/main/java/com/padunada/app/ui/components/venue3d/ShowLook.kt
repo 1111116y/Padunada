@@ -51,3 +51,6 @@ object ShowThemes {
 
 /** Sumber cahaya panggung untuk shader: titik tengah layar dan lebar panggung (m). */
 data class StageGlow(val center: Vec3, val size: Float)
+
+/** Layar LED utama yang menghadap +z, untuk pantulannya di lantai; [crop] = u0, v0, u1, v1 pada gambar layar. */
+class StageScreen(val center: Vec3, val halfWidth: Float, val halfHeight: Float, val crop: FloatArray)

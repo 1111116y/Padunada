@@ -59,7 +59,9 @@ vec3 airlight(vec3 ro, vec3 rd, vec2 span) {
         float a = (atan((span.y + b) / h) - atan((span.x + b) / h)) / h * uStageSize[i];
         sum += a * (uTintMid * 0.34 + uTintHot * 0.20 + vec3(0.21, 0.185, 0.19));
     }
-    return sum * uGlow;
+    // Asap panggung bergumpal, bukan kabut rata.
+    vec2 s = rd.xy / max(abs(rd.z), 0.35) + ro.xz * 0.01;
+    return sum * uGlow * (0.55 + 0.80 * (vnoise(s * 2.6) * 0.65 + vnoise(s * 6.3 + 7.0) * 0.35));
 }
 vec3 finish(vec3 col, vec2 uv) {
     col = pow(aces(col), vec3(1.0 / 2.2));
@@ -80,7 +82,7 @@ layout(location=5) in vec4 iColorScale;
 layout(location=6) in float aMaterial;
 uniform mat4 uViewProj;
 uniform mat4 uLightVP;
-uniform int uInstanced;
+uniform highp int uInstanced;
 out vec3 vColor;
 out vec3 vNormal;
 out float vEmissive;
@@ -99,8 +101,7 @@ void main() {
         p = vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z) * iColorScale.w + iPosYaw.xyz;
         n = vec3(c * n.x + s * n.z, n.y, -s * n.x + c * n.z);
         vTint = iColorScale.rgb;
-        // Orang bertekstur (bahan 10) menyimpan koordinat atlas di warna, jadi tidak diwarnai di sini.
-        if (aMaterial < 9.5 && abs(aColor.r - aColor.g) < 0.003 && abs(aColor.g - aColor.b) < 0.003 && aColor.r > 0.5) col = iColorScale.rgb * aColor.r;
+        if (abs(aColor.r - aColor.g) < 0.003 && abs(aColor.g - aColor.b) < 0.003 && aColor.r > 0.5) col = iColorScale.rgb * aColor.r;
     }
     vColor = col;
     vNormal = n;
@@ -120,6 +121,7 @@ void main() { }
     const val FRAGMENT = """#version 300 es
 precision highp float;
 precision highp sampler2DShadow;
+precision highp sampler3D;
 in vec3 vColor;
 in vec3 vNormal;
 in float vEmissive;
@@ -138,13 +140,23 @@ uniform sampler2DShadow uShadowMap;
 uniform sampler2D uScreenTex;
 uniform sampler2D uSideTex;
 uniform sampler2D uRibbonTex;
-uniform sampler2D uPeopleTex;
 uniform vec3 uRibbonY;
 uniform float uRibbonRepeat;
 uniform vec4 uBowl;
 uniform vec4 uRoom;
 uniform float uInterior;
 uniform float uHouse; // 0..1: lampu rumah menyala saat memilih zona/kursi
+uniform highp int uInstanced;
+uniform int uBlended; // 1: alpha = kepekatan (bayangan sentuh); 0: alpha = seberapa menyala, untuk pendar
+uniform int uBaked;
+uniform sampler3D uLightTex;
+uniform vec3 uLightMin;
+uniform vec3 uLightSize;
+uniform vec3 uLightDim;
+uniform vec4 uLed; // pusat layar LED utama, setengah lebar (0 = tidak ada)
+uniform float uLedHalfHeight;
+uniform vec4 uLedCrop;
+uniform float uLedTexels;
 out vec4 fragColor;
 $COMMON
 float keyShadow() {
@@ -155,6 +167,42 @@ float keyShadow() {
     float z = p.z - 0.0008;
     return (texture(uShadowMap, vec3(p.xy + o.xx, z)) + texture(uShadowMap, vec3(p.xy + o.xy, z))
         + texture(uShadowMap, vec3(p.xy + o.yx, z)) + texture(uShadowMap, vec3(p.xy + o.yy, z))) * 0.25;
+}
+
+// Kisi cahaya dari Blender: cahaya enam arah dicampur menurut arah permukaan (ambient cube).
+// Hasil: x = terang cahaya panggung, y = terang langit dan lampu rumah.
+vec2 probe(vec3 t, float side) {
+    return texture(uLightTex, vec3(t.x, (side * uLightDim.y + t.y) / (6.0 * uLightDim.y), t.z)).rg;
+}
+vec2 baked(vec3 p, vec3 n) {
+    vec3 t = clamp((p - uLightMin) / uLightSize, 0.0, 1.0) * (uLightDim - 1.0) + 0.5;
+    t.xz /= uLightDim.xz;
+    vec3 w = n * n;
+    return w.x * probe(t, n.x > 0.0 ? 0.0 : 1.0) + w.y * probe(t, n.y > 0.0 ? 2.0 : 3.0) + w.z * probe(t, n.z > 0.0 ? 4.0 : 5.0);
+}
+// Pantulan layar LED: sinar pantul dipotongkan dengan bidang layar, makin kasar permukaannya makin kabur.
+vec3 ledMirror(vec3 p, vec3 r, float rough) {
+    float t = (uLed.z - p.z) / min(r.z, -1e-3);
+    if (uLed.w <= 0.0 || r.z > -0.02 || t <= 0.0) return vec3(0.0);
+    vec2 size = vec2(uLed.w, uLedHalfHeight);
+    vec2 h = (p.xy + r.xy * t - uLed.xy) / size;
+    vec2 spread = rough * t / size;
+    vec2 e = 1.0 - smoothstep(1.0 - spread * 0.5 - 0.01, 1.0 + spread + 0.01, abs(h));
+    vec2 uv = mix(uLedCrop.xy, uLedCrop.zw, clamp(h * 0.5 + 0.5, 0.0, 1.0));
+    float lod = log2(max(1.0, spread.x * 0.5 * uLedTexels));
+    return toLinear(textureLod(uScreenTex, vec2(uv.x, 1.0 - uv.y), lod).rgb) * e.x * e.y;
+}
+// Negatif di dalam tapak venue: jalan dan taman di luar tidak ikut memantulkan panggung.
+float past0() { return length(vWorld.xz - uVenue.xy) / uVenue.z - 0.6; }
+// Tekstur timbul dari ketinggian h (Mikkelsen): normal dibelokkan tanpa peta normal.
+vec3 bumped(vec3 n, float h) {
+    vec3 px = dFdx(vWorld);
+    vec3 py = dFdy(vWorld);
+    vec3 a = cross(py, n);
+    vec3 b = cross(n, px);
+    float det = dot(px, a);
+    vec3 g = sign(det) * (dFdx(h) * a + dFdy(h) * b);
+    return normalize(abs(det) * n - g + n * 1e-9);
 }
 
 void main() {
@@ -169,6 +217,8 @@ void main() {
     float dist = length(toEye);
     vec3 v = toEye / dist;
     if (dot(n, v) < 0.0) n = -n;
+    vec3 flatN = n; // arah permukaan tanpa tekstur timbul
+    bool person = mat == 11; // penonton low-poly: bidang polos tanpa butiran tekstur
     vec2 uvw = abs(n.y) > 0.6 ? vWorld.xz : (abs(n.x) > abs(n.z) ? vWorld.zy : vWorld.xy);
     vec3 col;
     float glowing = 0.0;
@@ -193,11 +243,7 @@ void main() {
         vec3 base = toLinear(vColor);
         // Butiran halus tidak terlihat dari jauh, jadi hanya dihitung di dekat kamera.
         float fine = 1.0 - smoothstep(30.0, 55.0, dist);
-        if (mat == 10) {
-            // Penonton: foto wajah dan pakaian dari atlas, ditambah warna atasan per orang sebanyak alfanya.
-            vec4 look = texture(uPeopleTex, vColor.rg);
-            base = (toLinear(look.rgb) + toLinear(vTint) * look.a * 1.5) * mix(0.35, 1.0, vColor.b);
-        } else if (mat == 1) {
+        if (mat == 1) {
             float t = fine > 0.0 ? mix(0.5, vnoise(uvw * 5.0) * 0.55 + vnoise(uvw * 21.0) * 0.45, fine) : 0.5;
             base *= 0.80 + 0.32 * t;
             // Beton dan kain pucat tampak abu-abu, bukan putih, di bawah lampu konser.
@@ -210,7 +256,15 @@ void main() {
         } else if (mat == 3) {
             base *= fine > 0.0 ? 0.94 + 0.10 * mix(0.5, vnoise(vec2(uvw.x * 0.6, uvw.y * 9.0)), fine) : 0.99;
         } else {
-            base *= fine > 0.0 ? 0.95 + 0.08 * mix(0.5, vnoise(uvw * 2.5), fine) : 0.99;
+            if (!person) base *= fine > 0.0 ? 0.95 + 0.08 * mix(0.5, vnoise(uvw * 2.5), fine) : 0.99;
+        }
+
+        // Permukaan dekat kamera diberi tekstur timbul supaya beton, kain, dan kayu tidak terlihat seperti plastik rata.
+        float rough = mat == 3 ? 0.07 : (mat == 1 ? 0.18 : 1.0);
+        float close = 1.0 - smoothstep(2.5, 9.0, dist);
+        if (close > 0.0 && (mat <= 3) && uInstanced == 0) {
+            float h = mat == 3 ? vnoise(vec2(uvw.x * 0.9, uvw.y * 26.0)) * 0.0008 : (vnoise(uvw * 30.0) * 0.0014 + vnoise(uvw * 9.0) * 0.0024);
+            n = normalize(mix(n, bumped(n, h), close * 0.7));
         }
 
         // Lampu rumah redup dari atas + pantulan ruang yang hangat keabu-abuan.
@@ -224,6 +278,14 @@ void main() {
         if (uBowl.w > 0.0) night = max(night, max(step(uBowl.w + 3.2, vWorld.y) * 0.8, smoothstep(1.86, 1.90, length(vWorld.xz / uBowl.xy)) * 0.7));
         ambient = mix(ambient, vec3(0.050, 0.064, 0.115), night);
         key = mix(key, vec3(0.16, 0.21, 0.36), night);
+        vec2 lit = vec2(0.0, 1.0);
+        if (uBaked == 1) {
+            // Dibaca sedikit di depan permukaan supaya titik kisi di balik dinding atau di dalam tribun tidak ikut terbawa.
+            lit = baked(vWorld + flatN * 1.3 + vec3(0.0, uInstanced == 1 ? 0.7 : 0.0, 0.0), n);
+            // Suasana konser: lampu rumah hampir padam, terangnya datang dari panggung; kolong tribun ikut gelap.
+            ambient *= mix(0.85, 1.0, uHouse) * mix(0.45 + 0.35 * uHouse, 1.1, lit.y);
+            key *= mix(0.55, 1.0, uHouse);
+        }
         vec3 light = ambient * ao + key * max(dot(n, L), 0.0) * sh;
 
         // Kolam cahaya lampu sorot di tribun atas (hanya venue berbentuk mangkuk).
@@ -238,7 +300,7 @@ void main() {
 
         // Cahaya panggung berwarna: kuat di dekat panggung, melembut ke tribun.
         vec3 spec = vec3(0.0);
-        float gloss = mat == 3 ? 0.45 : (mat == 4 ? 0.9 : (mat == 5 ? 1.2 : (mat == 10 ? 0.035 : 0.10)));
+        float gloss = mat == 3 ? 0.45 : (mat == 4 ? 0.9 : (mat == 5 ? 1.2 : (person ? 0.05 : 0.10)));
         float shin = mat == 3 ? 36.0 : (mat >= 4 && mat < 6 ? 110.0 : 14.0);
         for (int i = 0; i < uStageCount; i++) {
             vec3 d = uStagePos[i] - vWorld;
@@ -246,10 +308,28 @@ void main() {
             vec3 ls = d / ds;
             float fall = 1.0 / (1.0 + pow(ds / (uStageSize[i] * 0.95), 2.0));
             vec3 tint = mix(uTintHot, uTintMid, clamp(ds / (uStageSize[i] * 2.2), 0.0, 1.0));
-            tint = mix(vec3(dot(tint, vec3(0.33))), tint, 0.55) * 0.85 + vec3(0.27, 0.25, 0.26);
-            light += tint * max(dot(n, ls) * 0.75 + 0.25, 0.0) * fall * 2.1 * (1.0 - 0.55 * uHouse);
+            tint = uBaked == 1 ? mix(vec3(dot(tint, vec3(0.33))), tint, 0.85) * 1.05 + vec3(0.19, 0.17, 0.18)
+                : mix(vec3(dot(tint, vec3(0.33))), tint, 0.55) * 0.85 + vec3(0.27, 0.25, 0.26);
+            float seen = 1.0;
+            if (uBaked == 1) {
+                // Seberapa banyak cahaya panggung yang benar-benar sampai di sini (terhalang layar, tribun, atau kolong).
+                seen = clamp(lit.x / (fall * 0.9 + 0.02), 0.0, 1.0);
+                if (i == 0) light += tint * lit.x * (1.0 - 0.55 * uHouse);
+            } else {
+                light += tint * max(dot(n, ls) * 0.75 + 0.25, 0.0) * fall * 2.1 * (1.0 - 0.55 * uHouse);
+            }
             vec3 hs = normalize(ls + v);
-            spec += tint * pow(max(dot(n, hs), 0.0), shin) * gloss * fall * 2.0;
+            spec += tint * pow(max(dot(n, hs), 0.0), shin) * gloss * fall * 2.0 * seen;
+            // Cahaya tepi: orang dan kursi yang membelakangi panggung mendapat garis terang di pinggirnya.
+            if (uInstanced == 1) {
+                float rim = pow(1.0 - max(dot(n, v), 0.0), 2.5) * max(dot(-v, ls), 0.0) * (dot(n, ls) * 0.5 + 0.5);
+                spec += tint * rim * fall * seen * (person ? 0.42 : 0.12) * (1.0 - uHouse);
+            }
+        }
+        if (uInstanced == 0 && rough < 0.5 && n.y > 0.7 && past0() < 0.0) {
+            // Lantai panggung dan lantai penonton memantulkan layar LED; makin menyerong dilihat makin kuat.
+            float fres = 0.04 + 0.96 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
+            spec += ledMirror(vWorld, reflect(-v, n), rough) * 2.0 * fres * (mat == 3 ? 1.0 : 0.8) * (1.0 - 0.8 * uHouse);
         }
         vec3 hk = normalize(L + v);
         spec += key * pow(max(dot(n, hk), 0.0), shin) * gloss * 0.6 * sh;
@@ -279,7 +359,7 @@ void main() {
     float t = exp(-(span.y - span.x) * uHazeDensity);
     col = mix(uHazeColor, col, mix(t, 1.0, glowing * 0.35));
     col += airlight(uEye, -v, span);
-    fragColor = vec4(finish(col, gl_FragCoord.xy / uViewport), 1.0);
+    fragColor = vec4(finish(col, gl_FragCoord.xy / uViewport), uBlended == 1 ? 1.0 : glowing);
 }
 """
 
@@ -356,7 +436,7 @@ void main() {
     vec2 span = hazeSpan(uEye, dir, 1000.0);
     col = mix(uHazeColor, col, exp(-(span.y - span.x) * uHazeDensity));
     col += airlight(uEye, dir, span);
-    fragColor = vec4(finish(col, uv), 1.0);
+    fragColor = vec4(finish(col, uv), 0.0);
 }
 """
 }

@@ -24,7 +24,8 @@ import java.nio.ByteOrder
 
 /**
  * Bukan tes biasa: mengekspor scene lengkap tiap konser (geometri + kamera) untuk dirender
- * fotorealistis oleh `tools/blender/photo_render.py`. Tidak melakukan apa pun kecuali dijalankan:
+ * fotorealistis oleh `tools/blender/photo_render.py` dan untuk dipanggang cahayanya oleh
+ * `tools/blender/light_bake.py`. Tidak melakukan apa pun kecuali dijalankan:
  *
  *   gradlew testDebugUnitTest --tests "*SceneExportTool*" -PpadunadaExportDir=<repo>/tools/blender/out/scenes
  */
@@ -56,6 +57,15 @@ class SceneExportTool {
                 writeFloats(File(out, "table_template.f32"), Templates.table)
                 writeFloats(File(out, "table_inst.f32"), tables.toArray())
 
+                // Scene persis seperti mode 3D (rig panggung hidup) untuk memanggang cahaya: tools/blender/light_bake.py.
+                val live = VenueModel(layout, asset, liveShow = true)
+                writeFloats(File(out, "live.f32"), live.staticMesh + live.zoneFloors(neutral))
+                writeFloats(File(out, "live_seat_template.f32"), Templates.seatFar)
+                writeFloats(File(out, "live_seat_inst.f32"), live.seatInstances(neutral).toArray())
+                val (crowd, crowdTables) = live.crowd()
+                writeFloats(File(out, "live_person_inst.f32"), crowd.toArray())
+                writeFloats(File(out, "live_table_inst.f32"), crowdTables.toArray())
+
                 val meta = buildJsonObject {
                     put("concertId", concert.id)
                     put("family", concert.venueFamily.name)
@@ -76,6 +86,14 @@ class SceneExportTool {
                         }
                     }
                     putJsonObject("stageFocus") { vec(layout.stageFocus) }
+                    putJsonArray("glows") {
+                        live.stageGlows.forEach { g ->
+                            add(buildJsonObject {
+                                putJsonObject("center") { vec(g.center) }
+                                put("size", g.size)
+                            })
+                        }
+                    }
                     model.interior?.let { room ->
                         putJsonObject("interior") {
                             put("x0", room.rect.x0); put("z0", room.rect.z0)

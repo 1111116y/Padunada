@@ -1,22 +1,21 @@
 """
-Penonton ringan untuk mode 3D aplikasi, dari pustaka pov_people.py. Dua tahap, supaya tiap orang bisa diproses sejajar:
+Penonton bergaya low-poly untuk mode 3D: tokoh dari pov_people.py disederhanakan menjadi bidang-bidang datar berwarna polos,
+dengan kepala lebih besar dan wajah sederhana tanpa ekspresi (mata oval, alis tebal, telinga bulat, mulut kecil). Pose, bentuk
+badan, rambut, kerudung, topi, dan tasnya tetap dari tokoh aslinya. Kacamata, jaket bertudung, dan headphone ditambahkan di sini.
+
+Tahap pertama berjalan di dalam Blender dan bisa dibagi ke beberapa proses dengan --only; tahap kedua cukup Python + numpy:
 
   blender --background --factory-startup --disable-autoexec --python tools/blender/people_export.py -- \
-      --people tools/blender/out/people.blend --only rara,al2 --bagian <folder>
-  python tools/blender/people_export.py --gabung <folder> --out app/src/main/assets/venues
+    --people tools/blender/out/people.blend --bagian <folder sementara> [--only rara,al2] [--lihat pratinjau.png]
+  python tools/blender/people_export.py --gabung <folder sementara> --out app/src/main/assets/venues
 
-Tahap pertama menyederhanakan tubuh ke tiga tingkat rincian (LODS) dan memotret warna aslinya, tanpa cahaya, dari depan,
-belakang, kedua sisi, dan khusus kepala. Tahap kedua menyusun potret itu menjadi satu atlas dan menulis kedua berkas:
-
-people.webp  rgb = warna tetap (gama 2,2), alfa = seberapa banyak warna atasan per instance ditambahkan (1 = 1,5 kali)
-people.pvp   gzip, little endian: "PVP2", u32 jumlah orang, lalu per orang per tingkat: u32 titik, u32 segitiga,
-             titik x (i16 x,y,z dalam 0,1 mm; i8 nx,ny,nz; u8 r,g,b; u8 bahan; u16 u,v), segitiga x (u16 a,b,c)
-             Bahan 10 = bertekstur (b = terang bayangan sela), 12 = menyala. Tingkat terjauh memakai warna titik; atasannya
-             abu-abu terang (r = g = b > 0,5) yang diwarnai per instance.
-Sumbu sudah dalam satuan aplikasi: y ke atas, menghadap -z.
+people.pvp   gzip, little endian: "PVP3", u32 jumlah orang, lalu per orang per tingkat rincian (LODS): u32 titik dan titik-titik
+             segitiga lepas (i16 x,y,z dalam 0,1 mm; i8 nx,ny,nz; u8 r,g,b; u8 bahan). Bahan 11 = bidang polos, 12 = menyala.
+             Abu-abu terang (r = g = b > 0,5) adalah atasan yang diwarnai per orang di aplikasi.
 """
 import argparse
 import gzip
+import heapq
 import math
 import os
 import struct
@@ -24,7 +23,14 @@ import sys
 
 import numpy as np
 
-# Urutan di aset sama dengan urutan di sini; PeopleAsset.kt memilih orang menurut nomornya.
+try:
+    import bmesh
+    import bpy
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+except ImportError:                                                        # tahap kedua berjalan di luar Blender
+    bpy = None
+
 ORANG = ("luna2", "luna3", "luna", "rara", "rara2", "rara3", "kiki", "kiki2", "mika2", "nala", "nala2", "vee2", "vee3",
          "jo", "jo2", "al", "al2", "al3", "bayu2", "rio", "rio2", "panggung_vokal", "panggung_gitar")
 # Warna yang berbeda dari tokoh asalnya (sRGB): b = bawahan, c = kerudung, rambut, atau topi.
@@ -33,17 +39,16 @@ WARNA = {
     "mika2": dict(b="5E7898", c="171412"), "nala2": dict(b="1D1E22"), "vee3": dict(b="33445C"), "jo2": dict(b="1D1E22"),
     "al2": dict(b="2A2A2E"), "al3": dict(b="6E6048", c="D3CCBE"), "bayu2": dict(b="33445C"), "rio2": dict(b="3A3A3E"),
 }
-# Atasan bergambar atau bercorak yang selalu memakai warna aslinya; yang lain diwarnai per instance.
-TETAP = {"rara": "232224", "rara2": "232224", "rara3": "22304A", "jo": "162E26", "jo2": "1D2B4F", "bayu2": "28282B", "rio": "222633", "rio2": "4A1E20", "kiki": "222B40",
-         "panggung_vokal": "1B1B1F", "panggung_gitar": "1B1B1F"}
-LODS = (4400, 1100, 200)
-RAPAT = 420                                                                # piksel per meter saat memotret; atlas memakai sekitar separuhnya
-ATLAS = 2048
-ROUGH, GLOSSY, BERTEKSTUR, MENYALA = 1, 3, 10, 12
-# Potret: arah ke kamera, sumbu mendatar gambar, kerapatan terhadap RAPAT.
-ARAH = {"depan": ((0, 1, 0), (-1, 0, 0), 1.0), "belakang": ((0, -1, 0), (1, 0, 0), 1.0), "kanan": ((1, 0, 0), (0, 1, 0), 0.60), "kiri": ((-1, 0, 0), (0, -1, 0), 0.60),
-        "muka": ((0, 1, 0), (-1, 0, 0), 2.3), "tengkuk": ((0, -1, 0), (1, 0, 0), 1.4)}
-VIEW = tuple(ARAH)
+LODS = (2700, 1000, 220)
+BERSEGI, MENYALA = 11, 12
+KEPALA, TURUN = 1.52, 0.030                                                # pembesaran kepala, dan seberapa jauh ia diturunkan (leher pendek)
+KACAMATA = {"luna3", "rara3", "mika2", "jo2", "bayu2", "rio2"}
+BERTUDUNG = {"kiki", "kiki2", "mika2", "nala2", "vee3", "rio", "rio2", "al2", "jo2"}   # jaket bertudung lengan panjang
+PINGGUL, KAKI = 0.86, 0.86                                                 # kaki sedikit dipendekkan dari pinggul (m) ke bawah
+MUSISI = {"panggung_vokal": "3A2A5C", "panggung_gitar": "7A2230"}          # atasan musisi tetap; penonton diwarnai per instance
+# Porsi segitiga, ukuran voxel (m), dan banyaknya penghalusan tiap bagian.
+BAGIAN = {"wajah": (0.17, 0.010, 14), "rambut": (0.13, 0.010, 3), "kerudung": (0.18, 0.011, 7), "atasan": (0.18, 0.012, 14),
+          "bawahan": (0.10, 0.012, 14), "kulit": (0.30, 0.0055, 3)}
 
 
 def lin(h):
@@ -51,438 +56,593 @@ def lin(h):
     return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
 
 
-# ------------------------------------------------------------------ tahap 1: di dalam Blender
-def tahap_orang(a):
-    import bmesh
-    import bpy
-    from mathutils import Vector, kdtree
-    from mathutils.bvhtree import BVHTree
-
-    def tautkan(name, me):
-        o = bpy.data.objects.new(name, me)
-        bpy.context.scene.collection.objects.link(o)
-        return o
-
-    def jadikan(o):
-        bpy.context.view_layer.update()
-        o.data = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-        o.modifiers.clear()
-        return o
-
-    def ao(bvh, co, no, rays):
-        hit = 0.0
-        t = Vector((1, 0, 0)) if abs(no.x) < 0.8 else Vector((0, 1, 0))
-        u = no.cross(t).normalized()
-        v = no.cross(u)
-        for x, y, z in rays:
-            h = bvh.ray_cast(co + no * 0.006, u * x + v * y + no * z, 0.35)
-            if h[0] is not None:
-                hit += 1 - h[3] / 0.35
-        return 1 - hit / len(rays)
-
-    def outer_only(o, rays, lebar=0, dua_sisi=()):
-        """Salinan [o] tanpa muka yang tidak terlihat dari luar (lapisan dalam kain, kulit di balik baju).
-        [lebar] = berapa baris titik di tepi bagian yang terlihat ikut dipertahankan, supaya celah di bawah keliman tidak bolong;
-        [dua_sisi] = nomor bahan berupa lembaran (rambut), yang cukup terlihat dari salah satu sisinya."""
-        me = o.data
-        lembar = {k for p in me.polygons if p.material_index in dua_sisi for k in p.vertices}
-        bvh = BVHTree.FromPolygons([v.co for v in me.vertices], [p.vertices for p in me.polygons])
-        seen = np.zeros(len(me.vertices), bool)
-        for i, v in enumerate(me.vertices):
-            for n in ((v.normal, -v.normal) if i in lembar else (v.normal,)):
-                u = n.cross(Vector((1, 0, 0)) if abs(n.x) < 0.8 else Vector((0, 1, 0))).normalized()
-                w = n.cross(u)
-                c = v.co + n * 0.0011
-                if any(bvh.ray_cast(c, u * x + w * y + n * z, 0.7)[0] is None for x, y, z in rays):
-                    seen[i] = True
-                    break
-        e = np.zeros(len(me.edges) * 2, np.int64)
-        me.edges.foreach_get("vertices", e)
-        e = e.reshape(-1, 2)
-        for _ in range(lebar):
-            k = seen[e].any(1)
-            seen[e[k].ravel()] = True
-        bm = bmesh.new()
-        bm.from_mesh(me)
-        bm.verts.ensure_lookup_table()
-        bmesh.ops.delete(bm, geom=[f for f in bm.faces if sum(bool(seen[v.index]) for v in f.verts) * 2 <= len(f.verts)], context="FACES")
-        bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
-        out = bpy.data.meshes.new(me.name + "_luar")
-        bm.to_mesh(out)
-        bm.free()
-        return tautkan(o.name + "_luar", out)
-
-    def hadap_luar(me, rays):
-        """Balikkan bagian lepas (saku, kelompok rambut) yang mukanya menghadap ke dalam, supaya tidak ikut terbuang."""
-        bvh = BVHTree.FromPolygons([v.co for v in me.vertices], [p.vertices for p in me.polygons])
-        bm = bmesh.new()
-        bm.from_mesh(me)
-        sudah, balik = set(), []
-
-        def bebas(f, arah):
-            n = f.normal * arah
-            u = n.cross(Vector((1, 0, 0)) if abs(n.x) < 0.8 else Vector((0, 1, 0))).normalized()
-            w = n.cross(u)
-            c = f.calc_center_median() + n * 0.0015
-            return sum(bvh.ray_cast(c, u * x + w * y + n * z, 0.7)[0] is None for x, y, z in rays)
-
-        for awal in bm.faces:
-            if awal in sudah:
-                continue
-            bagian, antre = [], [awal]
-            sudah.add(awal)
-            while antre:
-                f = antre.pop()
-                bagian.append(f)
-                for e in f.edges:
-                    for q in e.link_faces:
-                        if q not in sudah:
-                            sudah.add(q)
-                            antre.append(q)
-            contoh = bagian[::max(1, len(bagian) // 50)]
-            if sum(bebas(f, -1) for f in contoh) > sum(bebas(f, 1) for f in contoh):
-                balik += bagian
-        bmesh.ops.reverse_faces(bm, faces=balik)
-        bm.to_mesh(me)
-        bm.free()
-        return len(balik)
-
-    def one_skin(o, voxel, rays, lembaran):
-        """Satu kulit luar tertutup, supaya lapisan kain tidak saling menembus saat disederhanakan."""
-        tebal = max(0.012, voxel * 1.8)
-        satu = bmesh.new()
-        for rambut in (False, True):                                       # rambut menebal ke dua arah, yang lain hanya ke dalam
-            bm = bmesh.new()
-            bm.from_mesh(o.data)
-            bmesh.ops.delete(bm, geom=[f for f in bm.faces if (f.material_index in lembaran) != rambut], context="FACES")
-            if not rambut:
-                bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if e.is_boundary], sides=24)
-            me = bpy.data.meshes.new("lapis")
-            bm.to_mesh(me)
-            bm.free()
-            q = tautkan("lapis", me)
-            t = q.modifiers.new("tebal", "SOLIDIFY")
-            t.thickness, t.offset, t.use_rim = tebal, 0 if rambut else -1, True
-            satu.from_mesh(jadikan(q).data)
-            bpy.data.objects.remove(q)
-        me = bpy.data.meshes.new("kulit_luar")
-        satu.to_mesh(me)
-        satu.free()
-        q = tautkan("kulit_luar", me)
-        r = q.modifiers.new("r", "REMESH")
-        r.mode, r.voxel_size = "VOXEL", voxel
-        m = q.modifiers.new("s", "SMOOTH")
-        m.iterations, m.factor = 3, 0.5
-        out = outer_only(jadikan(q), rays, 1 + round(0.024 / voxel))
-        bpy.data.objects.remove(q)
-        return out
-
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    names = a.only.split(",")
-    with bpy.data.libraries.load(os.path.abspath(a.people), link=False) as (src, dst):
-        dst.objects = [o for o in src.objects if o in {"orang_" + n for n in names}]
-    orang = {o.name[6:]: o for o in dst.objects}
-    sc = bpy.context.scene
-    sc.render.engine, sc.cycles.device, sc.cycles.samples, sc.cycles.use_denoising = "CYCLES", "CPU", 6, False
-    sc.render.film_transparent, sc.view_layers[0].use_pass_diffuse_color = True, True
-    sc.render.threads_mode, sc.render.threads = "FIXED", 4
-    sc.world = bpy.data.worlds.new("w")
-    cam = bpy.data.cameras.new("c")
-    cam.type = "ORTHO"
-    co = bpy.data.objects.new("c", cam)
-    sc.collection.objects.link(co)
-    sc.camera = co
-    rng = np.random.default_rng(1)
-    rays = [(math.sqrt(p) * math.cos(6.2832 * q), math.sqrt(p) * math.sin(6.2832 * q), math.sqrt(1 - p)) for p, q in zip(rng.random(28), rng.random(28))]
-    few = [r for r in rays if r[2] > 0.15][:18]
-    os.makedirs(a.bagian, exist_ok=True)
-
-    def potret(arah, x0, x1, z0, z1, rapat):
-        """Warna dasar bahan (linear) dan siluet dari satu arah."""
-        import OpenImageIO as oiio
-        d, u = Vector(ARAH[arah][0]), Vector(ARAH[arah][1])
-        w, h = max(8, int(math.ceil((x1 - x0) * rapat))), max(8, int(math.ceil((z1 - z0) * rapat)))
-        cam.ortho_scale = max(w, h) / rapat
-        cam.clip_start, cam.clip_end = 0.1, 20
-        co.location = u * (x0 + w / rapat / 2) + Vector((0, 0, z1 - h / rapat / 2)) + d * 6
-        co.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
-        sc.render.resolution_x, sc.render.resolution_y, sc.render.resolution_percentage = w, h, 100
-        sc.render.image_settings.media_type = "MULTI_LAYER_IMAGE"
-        sc.render.image_settings.file_format = "OPEN_EXR_MULTILAYER"
-        sc.render.filepath = os.path.join(os.path.abspath(a.bagian), f"_{names[0]}.exr")
-        bpy.ops.render.render(write_still=True)
-        inp = oiio.ImageInput.open(sc.render.filepath)
-        i, rgb, al = 0, None, None
-        while inp.seek_subimage(i, 0):
-            s = inp.spec()
-            ch = list(s.channelnames)
-            px = np.asarray(inp.read_image(i, 0, 0, s.nchannels, "float")).reshape(s.height, s.width, s.nchannels)
-            for k, n in enumerate(ch):
-                if "Diffuse Color" in n and n.endswith(".R"):
-                    rgb = np.stack([px[..., ch.index(n[:-1] + c)] for c in "RGB"], -1)
-                if n.endswith("Combined.A") or n == "A":
-                    al = px[..., k]
-            i += 1
-        inp.close()
-        return rgb, al
-
-    for name in names:
-        full = orang[name]
-        sc.collection.objects.link(full)
-        full.location = (0, 0, 0)
-        w = WARNA.get(name, {})
-        for k, key in (("b", "inst_b"), ("c", "inst_c")):
-            if k in w:
-                full[key] = [float(x) for x in lin(w[k])]
-        me = full.data
-        hadap_luar(me, few)
-        mats = [m.name.split(".")[0].split("_")[0] for m in me.materials]
-        n = len(me.vertices)
-        P = np.zeros(n * 3, np.float32)
-        me.vertices.foreach_get("co", P)
-        P = P.reshape(-1, 3)
-        skala = 0.910 if full["perempuan"] else 0.985
-        # Potret dengan atasan hitam (warna tetap) dan putih; selisihnya = bagian yang mengikuti warna per orang.
-        gambar, kotak = {}, {}
-        tanah, dagu = 0.012, 1.500 * skala
-        for v in VIEW:
-            u = P @ np.array(ARAH[v][1], np.float32)
-            if v in ("muka", "tengkuk"):
-                r = (-0.150, 0.150, dagu - 0.045, min(1.855 * skala, P[:, 2].max() + tanah))
-            else:
-                r = (u.min() - tanah, u.max() + tanah, -tanah, P[:, 2].max() + tanah)
-            kotak[v] = np.array(r, np.float32)
-            hasil = []
-            for c in ([0.0] * 3, [1.0] * 3):
-                full["inst_col"] = c
-                full.update_tag()
-                hasil.append(potret(v, *r, RAPAT * ARAH[v][2]))
-            (A, al), (B, _) = hasil
-            M = np.clip(B - A, 0, 4).mean(-1)
-            if name in TETAP:
-                A, M = A + lin(TETAP[name]) * M[..., None], M * 0
-            gambar[v] = np.concatenate([A, M[..., None], al[..., None]], -1).astype(np.float16)
-        # Siapa yang terlihat dari mana: sinar dari kamera ke titik tidak boleh tertahan bagian tubuh lain.
-        F = [tuple(p.vertices) for p in me.polygons]
-        whole = BVHTree.FromPolygons(P.tolist(), F)
-        mi = np.zeros(len(me.polygons), int)
-        me.polygons.foreach_get("material_index", mi)
-        awal = np.array([p.loop_start for p in me.polygons])
-        wr = np.zeros(len(me.loops) * 4, np.float32)
-        me.attributes["warna"].data.foreach_get("color", wr)
-        wr = wr.reshape(-1, 4)
-
-        def terlihat(q, v, longgar):
-            d = Vector(ARAH[v][0])
-            h = whole.ray_cast(q + d * 3.0, -d, 6.0)
-            return h[0] is None or 3.0 - h[3] < longgar
-
-        def rupa(q, nrm, sudut, longgar):
-            """Potret terbaik untuk segitiga berpusat [q]; None bila tersembunyi dari semua arah. Seluruh segitiga harus terlihat,
-            supaya foto tangan atau tas tidak ikut menempel di baju di belakangnya."""
-            uji = [q, *sudut, *((sudut[i] + sudut[i - 1]) / 2 for i in range(3))]
-            best = None
-            for v in ("depan", "belakang", "kanan", "kiri"):
-                s = nrm.dot(Vector(ARAH[v][0])) * (1.25 if v in ("depan", "belakang") else 1.0)
-                if s > 0.06 and (best is None or s > best[0]) and all(terlihat(k, v, longgar) for k in uji):
-                    best = (s, v)
-            if best is None:
-                return None
-            v = best[1]
-            kepala = {"depan": "muka", "belakang": "tengkuk"}.get(v)
-            if kepala and q.z > dagu - 0.02:
-                r, u = kotak[kepala], Vector(ARAH[kepala][1])
-                if all(r[0] + 0.004 < k.dot(u) < r[1] - 0.004 and r[2] + 0.004 < k.z < r[3] - 0.002 for k in sudut):
-                    v = kepala
-            return v
-
-        def warna_di(v, x, z):
-            """Rata-rata kecil warna potret di sekitar titik (untuk tingkat terjauh)."""
-            g, r, d = gambar[v], kotak[v], RAPAT * ARAH[v][2]
-            i, j = int((r[3] - z) * d), int((x - r[0]) * d)
-            k = int(0.012 * d) + 1
-            s = g[max(0, i - k):i + k + 1, max(0, j - k):j + k + 1].reshape(-1, 5).astype(np.float32)
-            s = s[s[:, 4] > 0.9]
-            return s[:, :4].mean(0) if len(s) else None
-
-        lembaran = {i for i, k in enumerate(mats) if k == "rambut"}
-        body = outer_only(full, few, 0, lembaran)
-        skins = {v: one_skin(body, v, few, lembaran) for v in (0.0065, 0.020)}
-        halus = [Vector(P[i]) for f, k in zip(F, mi) if mats[k] in ("wajah", "kulit") for i in f[:1]]
-        kd = kdtree.KDTree(len(halus))
-        for k, q in enumerate(halus):
-            kd.insert(q, k)
-        kd.balance()
-        lods = []
-        for target in LODS:
-            c = tautkan("lod", skins[0.0065 if target > 400 else 0.020].data.copy())
-            tr = c.modifiers.new("t", "TRIANGULATE")
-            tr.min_vertices = 4
-            d = c.modifiers.new("d", "DECIMATE")
-            d.ratio = min(1.0, target / sum(len(p.vertices) - 2 for p in c.data.polygons))
-            if target > 400:                                               # wajah dan tangan dijaga lebih rapat
-                g = c.vertex_groups.new(name="kasar")
-                for v in c.data.vertices:
-                    g.add([v.index], 0.12 if kd.find(v.co)[2] < 0.012 else 1.0, "REPLACE")
-                d.vertex_group = "kasar"
-            d.use_collapse_triangulate = True
-            m = jadikan(c).data
-            shade = [ao(whole, v.co, v.normal, rays) for v in m.vertices]
-            pilih, pusat, kain = [], [], []
-            for p in m.polygons:
-                sudut = [m.vertices[k].co for k in p.vertices]
-                f = whole.find_nearest(p.center)[2]
-                if mats[mi[f]] == "nyala":
-                    pilih.append(("nyala", wr[awal[f]][:3].copy()))
-                else:
-                    pilih.append((rupa(p.center, p.normal, sudut, {4400: 0.014, 1100: 0.022}.get(target, 0.045)), None))
-                pusat.append(p.center.copy())
-                kain.append(mats[mi[f]])
-            sumber = {}                                                    # bagian yang terlihat, per bahan
-            for k in {None, *kain}:
-                ada = [i for i, (v, _) in enumerate(pilih) if v not in (None, "nyala") and k in (None, kain[i])]
-                kt = kdtree.KDTree(len(ada))
-                for i in ada:
-                    kt.insert(pusat[i], i)
-                kt.balance()
-                sumber[k] = kt
-            titik, slot, tris = [], {}, []
-
-            def tambah(key, k, v, x, z, rgb, mat):
-                if key not in slot:
-                    q = m.vertices[k]
-                    slot[key] = len(titik)
-                    titik.append((*q.co, *q.normal, v, x, z, *rgb, mat))
-                return slot[key]
-
-            for i, p in enumerate(m.polygons):
-                v, rgb = pilih[i]
-                if v == "nyala":
-                    r = np.clip(rgb, 0, 1) ** (1 / 2.2)
-                    tris.append([tambah((k, "n"), k, -1, 0, 0, r, MENYALA) for k in p.vertices])
-                    continue
-                asal = i if v else sumber[kain[i]].find(p.center)[1]       # tersembunyi: pinjam warna terdekat dari bahan yang sama
-                if asal is None:
-                    asal = sumber[None].find(p.center)[1]
-                v = pilih[asal][0]
-                u = Vector(ARAH[v][1])
-                if target > 400:
-                    if asal == i:
-                        tris.append([tambah((k, v), k, VIEW.index(v), m.vertices[k].co.dot(u), m.vertices[k].co.z, (0, 0, shade[k]), BERTEKSTUR) for k in p.vertices])
-                    else:
-                        q = pusat[asal]
-                        tris.append([tambah((k, asal), k, VIEW.index(v), q.dot(u), q.z, (0, 0, shade[k]), BERTEKSTUR) for k in p.vertices])
-                    continue
-                q = pusat[asal]
-                w = warna_di(v, q.dot(u), q.z)
-                w = np.zeros(4) if w is None else w
-                ikut = w[3] > 0.35
-                tri = []
-                for k in p.vertices:
-                    s = 0.35 + 0.65 * shade[k]
-                    if ikut:
-                        g = float(np.clip((w[3] * s) ** (1 / 2.2), 0.52, 1.0))
-                        r = (g, g, g)
-                    else:
-                        r = np.clip(w[:3] * s, 0, 1) ** (1 / 2.2)
-                        if max(r) - min(r) < 0.006 and r[0] > 0.5:
-                            r = r * np.array([1, 0.985, 0.97])             # abu-abu terang adalah penanda warna instance
-                    tri.append(tambah((k, i), k, -1, 0, 0, r, ROUGH))
-                tris.append(tri)
-            lods.append((np.array(titik, np.float32), np.array(tris, np.uint32)))
-            bpy.data.objects.remove(c)
-        data = {f"g_{v}": gambar[v] for v in VIEW}
-        data.update({f"k_{v}": kotak[v] for v in VIEW})
-        for i, (t, f) in enumerate(lods):
-            data[f"t{i}"], data[f"f{i}"] = t, f
-        np.savez_compressed(os.path.join(a.bagian, name + ".npz"), **data)
-        print("BAGIAN", name, [(len(t), len(f)) for t, f in lods], flush=True)
-        for o in [body, *skins.values(), full]:
-            bpy.data.objects.remove(o)
-    exr = os.path.join(a.bagian, f"_{names[0]}.exr")
-    if os.path.exists(exr):
-        os.remove(exr)
+RAMBUT_TERANG = lin("3D302D")                                              # rambut hitam pun tetap memperlihatkan bidangnya
 
 
-# ------------------------------------------------------------------ tahap 2: atlas dan berkas aset
-def kecilkan(g, w, h):
-    """Perkecil potret berbobot siluet, lalu lebarkan warna tepinya ke latar supaya tidak ada garis di sambungan."""
-    from PIL import Image
-    g = g.astype(np.float32)
-    al = np.clip(g[..., 4:], 0, 1)
-    lapis = np.concatenate([g[..., :4] * al, al], -1)
-    out = np.stack([np.asarray(Image.fromarray(lapis[..., k]).resize((w, h), Image.BOX)) for k in range(5)], -1)
-    piramida = [out]
-    while min(piramida[-1].shape[:2]) > 1:
-        p = piramida[-1]
-        p = np.pad(p, ((0, p.shape[0] % 2), (0, p.shape[1] % 2), (0, 0)))
-        piramida.append((p[0::2, 0::2] + p[1::2, 0::2] + p[0::2, 1::2] + p[1::2, 1::2]) / 4)
-    isi = piramida[-1]
-    for p in piramida[-2::-1]:
-        b = np.repeat(np.repeat(isi, 2, 0), 2, 1)[:p.shape[0], :p.shape[1]]
-        b = b / np.maximum(b[..., 4:], 1e-6)
-        k = np.clip(p[..., 4:] * 4, 0, 1)                                  # piksel tepi yang tipis ikut diisi
-        isi = p / np.maximum(p[..., 4:], 1e-6) * k + b * (1 - k)
-        isi[..., 4] = 1
-    return isi[..., :4]
+def halus(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
 
 
-def susun(ukuran):
-    """Letakkan kotak (w, h) berbaris dari yang tertinggi; kembali: posisi, atau None bila tidak muat."""
-    pos, x, y, baris = {}, 0, 0, 0
-    for k in sorted(ukuran, key=lambda k: -ukuran[k][1]):
-        w, h = ukuran[k]
-        if x + w > ATLAS:
-            x, y, baris = 0, y + baris, 0
-        if y + h > ATLAS:
-            return None
-        pos[k] = (x, y)
-        x, baris = x + w, max(baris, h)
-    return pos
+def tautkan(name, me):
+    o = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(o)
+    return o
 
 
-def tahap_gabung(a):
-    from PIL import Image
-    bagian = {n: np.load(os.path.join(a.gabung, n + ".npz")) for n in ORANG}
-    tepi, skala = 3, 0.60
-    while True:
-        uk = {(n, v): tuple(int(math.ceil(s * skala)) + 2 * tepi for s in bagian[n]["g_" + v].shape[1::-1]) for n in ORANG for v in VIEW}
-        pos = susun(uk)
-        if pos:
+def jadikan(o):
+    bpy.context.view_layer.update()
+    o.data = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    o.modifiers.clear()
+    return o
+
+
+def mesh_dari(V, F, name="m"):
+    me = bpy.data.meshes.new(name)
+    me.from_pydata([tuple(map(float, v)) for v in V], [], [tuple(map(int, f)) for f in F])
+    me.update()
+    return me
+
+
+def potongan(o):
+    """Bagian-bagian lepas tokoh: (nama bahan, titik, muka, warna)."""
+    me = o.data
+    P = np.zeros(len(me.vertices) * 3, np.float32)
+    me.vertices.foreach_get("co", P)
+    P = P.reshape(-1, 3).astype(float)
+    wr = np.zeros(len(me.loops) * 4, np.float32)
+    me.attributes["warna"].data.foreach_get("color", wr)
+    wr = wr.reshape(-1, 4)
+    e = np.zeros(len(me.edges) * 2, np.int64)
+    me.edges.foreach_get("vertices", e)
+    e = e.reshape(-1, 2)
+    akar = np.arange(len(P))
+    while True:                                                            # label komponen: nomor titik terkecil yang terhubung
+        baru = akar.copy()
+        np.minimum.at(baru, e[:, 0], akar[e[:, 1]])
+        np.minimum.at(baru, e[:, 1], akar[e[:, 0]])
+        baru = baru[baru]
+        if (baru == akar).all():
             break
-        skala *= 0.985
-    atlas = np.zeros((ATLAS, ATLAS, 4), np.float32)
-    for (n, v), (x, y) in pos.items():
-        w, h = uk[(n, v)]
-        g = kecilkan(bagian[n]["g_" + v], w - 2 * tepi, h - 2 * tepi)
-        atlas[y:y + h, x:x + w] = np.pad(g, ((tepi, tepi), (tepi, tepi), (0, 0)), "edge")
-    px = np.concatenate([np.clip(atlas[..., :3], 0, 1) ** (1 / 2.2), np.clip(atlas[..., 3:] / 1.5, 0, 1)], -1)
-    gbr = os.path.join(a.out, "people.webp")
-    Image.fromarray((px * 255 + 0.5).astype(np.uint8), "RGBA").save(gbr, quality=86, method=6, exact=True, alpha_quality=88)
-    raw = b"PVP2" + struct.pack("<I", len(ORANG))
+        akar = baru
+    kel = {}
+    for p in me.polygons:
+        kel.setdefault((akar[p.vertices[0]], p.material_index), []).append(p)
+    out = []
+    for (_, mi), ps in kel.items():
+        ids = sorted({k for p in ps for k in p.vertices})
+        no = {k: i for i, k in enumerate(ids)}
+        c = np.median(np.array([wr[p.loop_start, :3] for p in ps]), 0)
+        out.append((me.materials[mi].name.split(".")[0], P[ids], [[no[k] for k in p.vertices] for p in ps], c))
+    return out
+
+
+def padatkan(V, F, voxel, haluskan, tebal=0.0):
+    """Satu kulit tertutup tanpa kerutan kecil; [tebal] menambah volume (rambut)."""
+    q = tautkan("p", mesh_dari(V, F))
+    s = q.modifiers.new("s", "SOLIDIFY")
+    s.thickness, s.offset, s.use_rim = max(0.014, voxel * 1.8), 0 if tebal else -1, True
+    r = q.modifiers.new("r", "REMESH")
+    r.mode, r.voxel_size = "VOXEL", voxel
+    if tebal:
+        d = q.modifiers.new("d", "DISPLACE")
+        d.strength, d.mid_level = tebal, 0.0
+    m = q.modifiers.new("h", "SMOOTH")
+    m.iterations, m.factor = haluskan, 0.5
+    return jadikan(q)
+
+
+def buang_tersembunyi(o, bvh, rays, lebar):
+    """Hapus muka yang tidak terlihat dari luar, tetapi sisakan [lebar] baris di balik tepi baju."""
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    bm.normal_update()
+    bm.verts.ensure_lookup_table()
+    lihat = set()
+    for v in bm.verts:
+        n = v.normal
+        u = n.cross(Vector((1, 0, 0)) if abs(n.x) < 0.8 else Vector((0, 1, 0))).normalized()
+        w = n.cross(u)
+        c = v.co + n * 0.003
+        if any(bvh.ray_cast(c, u * x + w * y + n * z, 0.7)[0] is None for x, y, z in rays):
+            lihat.add(v)
+    for _ in range(lebar):
+        lihat |= {e.other_vert(v) for v in lihat for e in v.link_edges}
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if not all(v in lihat for v in f.verts)], context="FACES")
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+    bm.to_mesh(o.data)
+    bm.free()
+
+
+def ringankan(me, target):
+    c = tautkan("r", me.copy())
+    t = c.modifiers.new("t", "TRIANGULATE")
+    t.min_vertices = 4
+    n = sum(len(p.vertices) - 2 for p in me.polygons)
+    if target < n:
+        d = c.modifiers.new("d", "DECIMATE")
+        d.ratio, d.use_collapse_triangulate = target / n, True
+    m = jadikan(c).data
+    bpy.data.objects.remove(c)
+    V = np.array([v.co[:] for v in m.vertices])
+    return V, [tuple(p.vertices) for p in m.polygons]
+
+
+def elips(c, u, w, n, ru, rw, sisi, cembung=0.0):
+    """Kipas segitiga berbentuk elips pada bidang (u, w), sedikit cembung ke arah n."""
+    a = [2 * math.pi * k / sisi for k in range(sisi)]
+    V = [c + n * cembung] + [c + u * (ru * math.cos(t)) + w * (rw * math.sin(t)) for t in a]
+    return V, [(0, 1 + k, 1 + (k + 1) % sisi) for k in range(sisi)]
+
+
+def pita(c, u, w, n, lebar, tebal, lengkung, ruas=4):
+    """Pita tipis mendatar (alis, mulut); [lengkung] mengangkat bagian tengahnya."""
+    V, F = [], []
+    for k in range(ruas + 1):
+        t = 2 * k / ruas - 1
+        p = c + u * (lebar / 2 * t) + w * (lengkung * (1 - t * t))
+        h = tebal / 2 * (1 - 0.45 * t * t)
+        V += [p - w * h, p + w * h]
+    for k in range(ruas):
+        i = 2 * k
+        F += [(i, i + 2, i + 3), (i, i + 3, i + 1)]
+    return V, F
+
+
+def bulatkan_wajah(me, muka, dagu, s, penutup, hijab):
+    """Ubah wajah menjadi bulat telur berpipi penuh dan rampingkan lehernya; bagian di balik rambut tetap mengikuti rambutnya."""
+    P = np.array([v.co[:] for v in me.vertices])
+    kep = P[P[:, 2] > dagu + 0.09 * s]
+    belakang, depan = kep[:, 1].min(), muka[1] - 0.020 * s
+    c = np.array([(kep[:, 0].min() + kep[:, 0].max()) / 2, (belakang + depan) / 2, dagu + 0.112 * s])
+    d = P - c
+    r = np.linalg.norm(d, axis=1)
+    e = d / np.maximum(r, 1e-6)[:, None]
+    lebar = 0.081 * s * (1 - 0.10 * halus(0.0, -1.0, e[:, 2]))
+    p = 2.35
+    telur = ((np.abs(e[:, 0]) / lebar) ** p + (np.abs(e[:, 1]) / ((depan - belakang) / 2)) ** p + (np.abs(e[:, 2]) / (0.112 * s)) ** p) ** (-1 / p)
+    kd = BVHTree.FromPolygons([v.co for v in penutup.vertices], [tuple(q.vertices) for q in penutup.polygons])
+    jauh = np.array([kd.find_nearest(Vector(q), 0.08)[3] or 0.08 for q in P])
+    w = halus(0.0, 0.020, jauh) * halus(-0.25, 0.15, e[:, 1]) if not hijab else halus(-0.15, 0.25, e[:, 1])
+    w = w * halus(dagu - 0.012 * s, dagu + 0.012 * s, P[:, 2])
+    Q = c + e * (r + (telur - r) * w)[:, None]
+    leher = 1 - halus(dagu - 0.030 * s, dagu + 0.004 * s, P[:, 2])
+    poros = np.array([c[0], np.median(P[P[:, 2] < dagu - 0.03 * s][:, 1]) if (P[:, 2] < dagu - 0.03 * s).any() else c[1], 0])
+    Q[:, :2] = poros[:2] + (Q[:, :2] - poros[:2]) * (1 - 0.14 * leher)[:, None]
+    e2 = np.array([q.vertices[:] for q in me.edges])
+    n = np.bincount(e2.ravel(), minlength=len(Q)).astype(float)
+    for _ in range(5):
+        a = np.zeros_like(Q)
+        np.add.at(a, e2[:, 0], Q[e2[:, 1]])
+        np.add.at(a, e2[:, 1], Q[e2[:, 0]])
+        Q = Q * 0.5 + a / n[:, None] * 0.5
+    me.vertices.foreach_set("co", Q.astype(np.float32).ravel())
+    me.update()
+    return c
+
+
+def jarak_ujung(V, F, bahu, panjang):
+    """Titik lengan yang termasuk tangan: sejauh [panjang] dari ujung jari, diukur menyusuri kulitnya mulai dari bahu."""
+    tetangga = [[] for _ in V]
+    for f in F:
+        for i, j in zip(f, f[1:] + f[:1]):
+            d = float(np.linalg.norm(V[i] - V[j]))
+            tetangga[i].append((j, d))
+            tetangga[j].append((i, d))
+    jarak = np.full(len(V), np.inf)
+    awal = int(np.argmin(np.linalg.norm(V - bahu, axis=1)))
+    jarak[awal] = 0
+    antre = [(0.0, awal)]
+    while antre:
+        d, i = heapq.heappop(antre)
+        if d > jarak[i]:
+            continue
+        for j, q in tetangga[i]:
+            if d + q < jarak[j]:
+                jarak[j] = d + q
+                heapq.heappush(antre, (d + q, j))
+    jarak[np.isinf(jarak)] = 0
+    return jarak > jarak.max() - panjang
+
+
+def bola(c, r, sisi=8, baris=5):
+    V = [np.array(c) + [0, 0, r[2]], np.array(c) - [0, 0, r[2]]]
+    for i in range(1, baris):
+        t = math.pi * i / baris
+        V += [np.array(c) + [r[0] * math.sin(t) * math.cos(a), r[1] * math.sin(t) * math.sin(a), r[2] * math.cos(t)] for a in (2 * math.pi * k / sisi for k in range(sisi))]
+    F = []
+    for k in range(sisi):
+        q = (k + 1) % sisi
+        F += [(0, 2 + k, 2 + q), (1, 2 + (baris - 2) * sisi + q, 2 + (baris - 2) * sisi + k)]
+        for i in range(baris - 2):
+            a, b = 2 + i * sisi, 2 + (i + 1) * sisi
+            F += [(a + k, b + k, b + q), (a + k, b + q, a + q)]
+    return V, F
+
+
+def pasang_telinga(c, muka, s, rambut):
+    """Telinga bulat; dilewati bila rambut panjang menutupinya."""
+    kd = BVHTree.FromPolygons([v.co for v in rambut.vertices], [tuple(q.vertices) for q in rambut.polygons])
+    out = []
+    for sisi in (-1, 1):
+        q = np.array([c[0] + sisi * 0.083 * s, c[1] - 0.004 * s, muka[2] + 0.020 * s])
+        if kd.ray_cast(Vector(q) + Vector((sisi * 0.03 * s, 0, -0.012 * s)), Vector((sisi, 0, 0)), 0.2)[0] is None:
+            out.append(bola(q, (0.0125 * s, 0.0185 * s, 0.0270 * s)))
+    return out
+
+
+def headphone(c, s, telinga_z, rambut):
+    """Bando di luar rambut dan dua bantalan di telinga."""
+    kd = BVHTree.FromPolygons([v.co for v in rambut.vertices], [tuple(q.vertices) for q in rambut.polygons])
+    V, F, n = [], [], 10
+    for k in range(n + 1):
+        a = math.radians(-84 + 168 * k / n)
+        arah = Vector((math.sin(a), 0, math.cos(a)))
+        h = kd.ray_cast(Vector((c[0], c[1], telinga_z)) + arah * 0.4, -arah, 0.4)
+        r = max(0.4 - h[3] if h[0] is not None else 0.0, 0.088 * s)
+        for q in (r + 0.002, r + 0.013):
+            for y in (-0.013, 0.013):
+                V.append(np.array([c[0] + arah.x * q, c[1] + y * s, telinga_z + arah.z * q]))
+    for k in range(n):
+        a, b = 4 * k, 4 * k + 4
+        for i, j in ((2, 3), (3, 1), (0, 2), (1, 0)):
+            F += [(a + i, b + i, b + j), (a + i, b + j, a + j)]
+    ujung = [abs(V[i][0] - c[0]) for i in (0, -1)]
+    return [(V, F)] + [bola((c[0] + t * (u - 0.004), c[1], telinga_z - 0.004), (0.020 * s, 0.031 * s, 0.036 * s)) for t, u in zip((-1, 1), ujung)]
+
+
+def tudung(dagu, sk, sisi):
+    """Tudung jaket yang terlipat di belakang leher."""
+    V, F, ruas = [], [], 6
+    for k in range(sisi):
+        a = 2 * math.pi * k / sisi
+        blk = 0.5 + 0.5 * math.cos(a)                                      # 1 di belakang, 0 di depan
+        luar = np.array([math.sin(a), -math.cos(a), 0])
+        pusat = luar * [0.088, 0.080 + 0.026 * blk, 0] + [0, 0.004, -0.052 + 0.030 * blk]
+        rr, rz = 0.020 + 0.034 * blk, 0.024 + 0.036 * blk
+        V += [np.array([0, 0, dagu]) + (pusat + luar * (rr * math.cos(t)) + np.array([0, 0, rz * math.sin(t)])) * sk for t in (2 * math.pi * j / ruas for j in range(ruas))]
+    for k in range(sisi):
+        for j in range(ruas):
+            a, b = k * ruas, (k + 1) % sisi * ruas
+            q = (j + 1) % ruas
+            F += [(a + j, b + j, b + q), (a + j, b + q, a + q)]
+    return V, F
+
+
+def tali(baju, dagu, sk):
+    """Dua tali tudung di dada, mengikuti permukaan baju."""
+    kd = BVHTree.FromPolygons([v.co for v in baju.vertices], [tuple(q.vertices) for q in baju.polygons])
+    out = []
+    for sisi in (-1, 1):
+        V, F = [], []
+        for k in range(5):
+            x, z = sisi * (0.030 + 0.003 * k) * sk, dagu - (0.085 + (0.034 if sisi > 0 else 0.029) * k) * sk
+            h = kd.ray_cast(Vector((x, 1.0, z)), Vector((0, -1, 0)), 2.0)
+            if h[0] is not None:
+                y = h[0].y + 0.007
+                V += [np.array([x - 0.0042, y, z]), np.array([x, y + 0.006, z]), np.array([x + 0.0042, y, z])]
+        for i in range(0, len(V) - 3, 3):
+            F += [(i, i + 1, i + 4), (i, i + 4, i + 3), (i + 1, i + 2, i + 5), (i + 1, i + 5, i + 4)]
+        if F:
+            out.append((V, F))
+    return out
+
+
+def bingkai(muka, sisi, s, c):
+    """Satu sisi kacamata: bingkai persegi membulat dan gagangnya."""
+    y = muka[1] + 0.004 * s
+    pus = np.array([muka[0] + sisi * 0.0355 * s, y, muka[2] + 0.036 * s])
+    V, F, n = [], [], 12
+    for k in range(n):
+        a = 2 * math.pi * k / n
+        x, z = (math.copysign(abs(f(a)) ** 0.6, f(a)) for f in (math.cos, math.sin))
+        for g in (1.0, 0.80):
+            for m in (0.0, -0.007 * s):
+                V.append(pus + [x * 0.0300 * s * g, m - abs(x * 0.030 + sisi * 0.0355) * 0.18 * s, z * 0.0235 * s * g])
+    for k in range(n):
+        a, b = 4 * k, 4 * ((k + 1) % n)
+        F += [(a, b, b + 1), (a, b + 1, a + 1), (a, a + 2, b + 2), (a, b + 2, b), (a + 1, b + 1, b + 3), (a + 1, b + 3, a + 3)]
+    out = [(V, F)]
+    h = 0.0035 * s
+    luar, telinga = pus + [sisi * 0.030 * s, -0.010 * s, 0.010 * s], np.array([c[0] + sisi * 0.088 * s, c[1], pus[2] + 0.004 * s])
+    for a, b in ((luar, telinga), (pus + [-sisi * 0.030 * s, -0.002 * s, 0.006 * s], np.array([muka[0], y, pus[2] + 0.008 * s]))):
+        V = [q + [x, 0, z] for q in (a, b) for x, z in ((-h, -h), (h, -h), (h, h), (-h, h))]
+        out.append((V, [t for j in range(4) for t in ((j, (j + 1) % 4, 4 + (j + 1) % 4), (j, 4 + (j + 1) % 4, 4 + j))]))
+    return out
+
+
+def orang_bersegi(o, name, rays):
+    pr = bool(o["perempuan"])
+    sk = 0.910 if pr else 0.985
+    dagu = (1.500 - PINGGUL * (1 - KAKI)) * sk
+    w = WARNA.get(name, {})
+    dasar = {k: np.array(o[i][:3]) for k, i in (("bawahan", "inst_b"), ("kerudung", "inst_c"), ("rambut", "inst_c"))}
+    if "b" in w:
+        dasar["bawahan"] = lin(w["b"])
+    if "c" in w:
+        dasar["kerudung"] = dasar["rambut"] = lin(w["c"])
+    dasar["rambut"] = (dasar["rambut"] if o["kepala"] == "rambut" else lin("1B1614")) + RAMBUT_TERANG   # di bawah topi tetap hitam
+    poros = np.array([0.0, 0.015, dagu - 0.015])
+    gab, lepas, berheadphone = {}, [], False
+    hijab, topi = o["kepala"] == "kerudung", o["kepala"] == "topi"
+    muka = None
+    for mat, V, F, c in potongan(o):
+        lo, hi = V.min(0), V.max(0)
+        V[:, 2] = np.where(V[:, 2] < PINGGUL * sk, V[:, 2] * KAKI, V[:, 2] - PINGGUL * sk * (1 - KAKI))
+        lo, hi = V.min(0), V.max(0)
+        if (hi - lo).max() < 0.030:                                        # kancing, anting, dan gelang kecil
+            continue
+        if name in BERTUDUNG and mat == "barang" and len(F) < 200 and (hi - lo).max() > 0.2 and lo[2] > 0.3:
+            continue                                                       # tali bahu kulit di bawah jaket
+        if topi and mat == "barang" and lo[2] > dagu and np.abs(lo + hi)[0] < 0.17 and hi[2] < dagu + 0.20:
+            mat = "rambut"                                                 # rambut yang keluar dari bawah topi
+        di_kepala = mat in ("wajah", "rambut") or (mat == "kerudung" and hijab) or (
+            lo[2] > dagu - 0.02 and np.abs((lo + hi)[0] / 2) < 0.06 and np.abs((lo + hi)[1] / 2) < 0.16 and mat in ("kerudung", "barang", "licin"))
+        if di_kepala:
+            k = 0.25 + 0.75 * halus(dagu - 0.22, dagu, V[:, 2]) if mat == "rambut" else halus(dagu - (0.16 if hijab and mat == "kerudung" else 0.022), dagu + 0.016, V[:, 2])
+            if mat == "wajah":
+                g = (V[:, 2] > dagu) & (V[:, 2] < dagu + 0.12 * sk) & (np.abs(V[:, 0]) < 0.03)
+                hidung = V[g][np.argmax(V[g][:, 1])]
+                muka = poros + (hidung - poros) * KEPALA - [0, 0, TURUN]
+            V = poros + (V - poros) * (1 + (KEPALA - 1) * k)[:, None] - np.outer(k, [0, 0, TURUN])
+        if mat == "kulit" and name in BERTUDUNG and len(F) > 5000:         # lengan jaket sampai pergelangan
+            tangan = jarak_ujung(V, F, np.array([math.copysign(0.17, V[:, 0].mean()), 0, dagu - 0.13 * sk]), 0.165 * sk)
+            me = mesh_dari(V, F)
+            N = np.array([v.normal[:] for v in me.vertices])
+            a = gab.setdefault("atasan", [[], [], []])
+            n = sum(len(x) for x in a[0])
+            a[0].append(V + N * 0.011)
+            a[1] += [[i + n for i in f] for f in F if not tangan[f].all()]
+            a[2].append((0, c))
+            F = [f for f in F if tangan[f].any()]
+        if di_kepala and mat in ("barang", "licin"):                       # headphone: dibuat ulang mengikuti rambut yang lebih tebal
+            berheadphone |= (hi - lo)[0] > 0.12
+            continue
+        if mat == "rambut":                                                # ujung rambut panjang meruncing
+            q = halus(dagu - 0.06, dagu - 0.34, V[:, 2])
+            if (q > 0.05).any():
+                m = V[q > 0.05].mean(0)
+                V[:, :2] += (m[:2] - V[:, :2]) * (0.55 * q)[:, None]
+        if mat in BAGIAN and not (mat in ("kerudung", "bawahan") and len(F) < 300 and not hijab and mat == "bawahan"):
+            a = gab.setdefault(mat, [[], [], []])
+            n = sum(len(x) for x in a[0])
+            a[0].append(V)
+            a[1] += [[i + n for i in f] for f in F]
+            a[2].append((len(F), c))
+        elif mat != "bawahan" and not (mat == "kerudung"):
+            lepas.append((mat, V, F, c))
+    # Padatkan tiap bagian, lalu buang yang tertutup bagian lain.
+    padat = {}
+    for mat, (V, F, c) in gab.items():
+        _, vox, hal = BAGIAN[mat]
+        V = np.concatenate(V)
+        if mat == "bawahan":                                               # pinggang celana masuk ke dalam baju
+            ujung = min(v[:, 2].min() for v in gab["atasan"][0])
+            V[:, :2] *= (1 - 0.10 * halus(ujung - 0.03, ujung + 0.03, V[:, 2]))[:, None]
+        padat[mat] = (padatkan(V, F, vox, hal, (0.016 if pr else 0.021) if mat == "rambut" else 0.0), max(c)[1])
+    s, dagu_b = sk * KEPALA, poros[2] + (dagu - poros[2]) * KEPALA - TURUN
+    tengah = bulatkan_wajah(padat["wajah"][0].data, muka, dagu_b, s, padat.get("rambut", padat.get("kerudung"))[0].data, hijab)
+    if "rambut" in padat:                                                  # poni berhenti di atas mata
+        me = padat["rambut"][0].data
+        for v in me.vertices:
+            if v.co.y > muka[1] - 0.075 * s and abs(v.co.x - muka[0]) < 0.058 * s:
+                v.co.z = max(v.co.z, muka[2] + 0.080 * s)
+        me.update()
+    VV, FF = [], []
+    for q, _ in padat.values():
+        n = sum(len(x) for x in VV)
+        VV.append(np.array([v.co[:] for v in q.data.vertices]))
+        FF += [tuple(i + n for i in p.vertices) for p in q.data.polygons]
+    bvh = BVHTree.FromPolygons(np.concatenate(VV).tolist(), FF)
+    terlihat = []
+    for mat, V, F, c in lepas:
+        luar = V * [1, 1, 0]
+        luar /= np.maximum(np.linalg.norm(luar, axis=1), 1e-6)[:, None]
+        if mat == "barang" and V[:, 2].min() > 0.3 and V[:, 2].max() < dagu:   # tali tas berada di luar kain yang menebal
+            V = V + luar * 0.009
+        buka = np.mean([bvh.ray_cast(Vector(p), Vector(n), 0.12)[0] is None for p, n in zip(V[::3], luar[::3])])
+        if buka > 0.45 or V[:, 2].max() < 0.2:
+            terlihat.append((mat, V, F, c))
+    lepas = terlihat
+    for mat, (q, _) in padat.items():
+        buang_tersembunyi(q, bvh, rays, 4 if mat == "kulit" else 2)
+    kulit = padat["wajah"][1]
+    telinga = [] if hijab else pasang_telinga(tengah, muka, s, padat["rambut"][0].data)
+    rambut = dasar["rambut"]
+    porsi = sum(BAGIAN[m][0] for m in padat)
+    hasil = []
+    for tingkat, target in enumerate(LODS):
+        lapis = []                                                         # (titik, muka, warna linear atau None = warna instance, menyala)
+        for mat, (q, c) in padat.items():
+            warna = {"atasan": lin(MUSISI[name]) if name in MUSISI else None, "wajah": kulit, "kulit": kulit}.get(mat, dasar.get(mat))
+            V, F = ringankan(q.data, max(14, int(target * 0.88 * BAGIAN[mat][0] / porsi)))
+            if mat == "wajah" and not hijab:                               # kulit kepala di balik rambut ikut warna rambut
+                T = V[np.array(F)]
+                q = T.mean(1)
+                nz = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
+                nz = nz[:, 2] / np.maximum(np.linalg.norm(nz, axis=1), 1e-9)
+                b = ((q[:, 1] < tengah[1] - 0.012 * s) & (q[:, 2] > dagu_b + 0.055 * s)) | ((nz > 0.62) & (q[:, 2] > dagu_b + 0.15 * s))
+                b &= T[:, :, 2].min(1) > dagu_b + 0.045 * s
+                wj = (V, [f for f, k in zip(F, b) if not k])
+                lapis.append((*wj, warna, False))
+                if b.any():
+                    lapis.append((V, [f for f, k in zip(F, b) if k], rambut * 0.7, False))
+                continue
+            if mat == "wajah":
+                wj = (V, F)
+            lapis.append((V, F, warna, False))
+        if tingkat < 2:
+            lapis += [(V, F, kulit, False) for V, F in telinga]
+        if name in BERTUDUNG:
+            lapis.append((*tudung(dagu, sk, (12, 9, 5)[tingkat]), None, False))
+            if tingkat == 0:
+                lapis += [(*x, lin("3B2620"), False) for x in tali(padat["atasan"][0].data, dagu, sk)]
+        if berheadphone and tingkat < 2:
+            lapis += [(*x, lin("D5D3DE"), False) for x in headphone(tengah, s, muka[2] + 0.020 * s, padat["rambut"][0].data)]
+        for mat, V, F, c in lepas:
+            ukuran = float(np.linalg.norm(V.max(0) - V.min(0)))
+            if tingkat == 2 and (ukuran < 0.18 or V[:, 2].mean() > 0.12):
+                continue
+            n = (56, 26, 10)[tingkat]
+            V, F = ringankan(mesh_dari(V, F), n)
+            lapis.append((V, F, c, mat == "nyala"))
+        if tingkat < 2:
+            bk = BVHTree.FromPolygons(wj[0].tolist(), wj[1])
+            atas, kanan, depan = Vector((0, 0, 1)), Vector((1, 0, 0)), Vector((0, 1, 0))
+
+            def tempel(dx, dz, maju=0.0035):
+                p = Vector((muka[0] + dx * s, 1.0, muka[2] + dz * s))
+                h = bk.ray_cast(p, -depan, 2.0)
+                if h[0] is None:
+                    return None
+                n = h[1] if h[1].y > 0 else -h[1]
+                n = (n * 0.45 + depan * 0.55).normalized()
+                u = (kanan - n * kanan.dot(n)).normalized()
+                return h[0] + n * maju, u, n.cross(u) * (1 if n.cross(u).z > 0 else -1), n
+
+            for sisi in (-1, 1):
+                t = tempel(sisi * 0.0330, 0.037)
+                if t:
+                    p, u, ww, n = t
+                    lapis.append((*elips(p, u, ww, n, 0.0128 * s, (0.0194 if pr else 0.0178) * s, (10, 7)[tingkat], 0.002), lin("262A3A"), False))
+                    if tingkat == 0:
+                        lapis.append((*elips(p + n * 0.0032 + u * 0.0038 * s + ww * 0.0072 * s, u, ww, n, 0.0038 * s, 0.0049 * s, 6), lin("F4F2F0"), False))
+                    if pr and tingkat == 0:                                 # bulu mata
+                        lapis.append((*pita(p + n * 0.001 + ww * 0.0182 * s + u * sisi * 0.003 * s, u, ww, n, 0.029 * s, 0.0040 * s, 0.004 * s), lin("17131A"), False))
+                t = tempel(sisi * 0.0345, 0.071)
+                if t:
+                    p, u, ww, n = t
+                    lapis.append((*pita(p, u, ww, n, 0.036 * s, (0.0062 if pr else 0.0092) * s, 0.0050 * s), np.minimum(rambut * 0.8, lin("4A342A")), False))
+                if name in KACAMATA and tingkat < 2:
+                    lapis += [(*x, lin("3A3550"), False) for x in bingkai(muka, sisi, s, tengah)]
+            t = tempel(0.0, -0.024)
+            if t:
+                p, u, ww, n = t
+                lapis.append((*pita(p, u, ww, n, 0.026 * s, (0.0072 if pr else 0.0052) * s, -0.0010 * s),
+                              lin("B04A44") * 0.75 + kulit * 0.25 if pr else kulit * 0.36, False))
+            t = tempel(0.0, 0.008)
+            if t:                                                          # hidung: baji kecil
+                p, u, ww, n = t
+                V = [p + ww * 0.013 * s, p - u * 0.0085 * s - ww * 0.006 * s, p + u * 0.0085 * s - ww * 0.006 * s, p + n * 0.0105 * s - ww * 0.004 * s]
+                lapis.append((V, [(0, 1, 3), (0, 3, 2), (1, 2, 3)], kulit, False))
+        hasil.append(lapis)
+    # Tinggi totalnya dikembalikan seperti semula: kepala membesar, badan sedikit memendek.
+    H = max(v.co.z for m in ("wajah", "rambut", "kerudung") if m in padat for v in padat[m][0].data.vertices)
+    k = (1.60 if pr else 1.74) / H
+    for q, _ in padat.values():
+        bpy.data.objects.remove(q)
+    return [[(np.array([v[:] for v in V]) * k, F, c, e) for V, F, c, e in l] for l in hasil]
+
+
+def warnai(lapis, rays, acak):
+    """Segitiga lepas dengan normal datar (sedikit membulat), bayangan sela, dan beda tipis antarbidang."""
+    lapis = [(np.array([v[:] for v in V], float), F, c, e) for V, F, c, e in lapis]
+    VV, FF = np.concatenate([l[0] for l in lapis]), []
+    n = 0
+    for V, F, *_ in lapis:
+        FF += [tuple(i + n for i in f) for f in F]
+        n += len(V)
+    bvh = BVHTree.FromPolygons(VV.tolist(), FF)
+    pusat = VV.mean(0)
+    out = []
+    for V, F, c, nyala in lapis:
+        if not len(F):
+            continue
+        me = mesh_dari(V, F)
+        N = np.array([v.normal[:] for v in me.vertices])
+        sela = []
+        for v in me.vertices:
+            no = v.normal
+            t = Vector((1, 0, 0)) if abs(no.x) < 0.8 else Vector((0, 1, 0))
+            u = no.cross(t).normalized()
+            w = no.cross(u)
+            kena = 0.0
+            for x, y, z in rays:
+                h = bvh.ray_cast(v.co + no * 0.008, u * x + w * y + no * z, 0.30)
+                if h[0] is not None:
+                    kena += 1 - h[3] / 0.30
+            sela.append(1 - kena / len(rays))
+        for p in me.polygons:
+            g = 1.0 + acak.uniform(-1, 1) * (0.20 if c is not None and max(c) < 0.10 else 0.07 if c is None or max(c) - min(c) < 0.15 else 0.03)
+            for i in p.vertices:
+                nn = np.array(p.normal[:]) * 0.82 + N[i] * 0.18
+                nn /= max(1e-6, np.linalg.norm(nn))
+                s = (0.42 + 0.58 * sela[i]) * g
+                if nyala:
+                    r, m = np.clip(np.asarray(c), 0, 1) ** (1 / 2.2), MENYALA
+                elif c is None:
+                    v = float(np.clip((0.90 * s) ** (1 / 2.2), 0.52, 1.0))
+                    r, m = (v, v, v), BERSEGI
+                else:
+                    r, m = np.clip(np.asarray(c) * s, 0, 1) ** (1 / 2.2), BERSEGI
+                    if max(r) - min(r) < 0.006 and r[0] > 0.5:
+                        r = r * np.array([1, 0.985, 0.97])                 # abu-abu terang adalah penanda warna instance
+                out.append((*V[i], *nn, *r, m))
+        bpy.data.meshes.remove(me)
+    return np.array(out)
+
+
+def gabung(folder, path):
+    raw = b"PVP3" + struct.pack("<I", len(ORANG))
     for n in ORANG:
+        d = np.load(os.path.join(folder, n + ".npz"))
         for i in range(len(LODS)):
-            t, f = bagian[n][f"t{i}"], bagian[n][f"f{i}"]
-            uv = np.zeros((len(t), 2))
-            for k, v in enumerate(VIEW):
-                m = t[:, 6] == k
-                r, (x, y), (w, h) = bagian[n]["k_" + v], pos[(n, v)], uk[(n, v)]
-                gh, gw = bagian[n]["g_" + v].shape[:2]
-                d = RAPAT * ARAH[v][2]                                     # ukuran gambar dibulatkan ke atas, jadi hitung dari pikselnya
-                uv[m, 0] = (x + tepi + (t[m, 7] - r[0]) * d / gw * (w - 2 * tepi)) / ATLAS
-                uv[m, 1] = (y + tepi + (r[3] - t[m, 8]) * d / gh * (h - 2 * tepi)) / ATLAS
-            v = np.zeros(len(t), np.dtype([("p", "<i2", 3), ("n", "i1", 3), ("c", "u1", 3), ("m", "u1"), ("t", "<u2", 2)]))
+            t = d[f"t{i}"]
+            v = np.zeros(len(t), np.dtype([("p", "<i2", 3), ("n", "i1", 3), ("c", "u1", 3), ("m", "u1")]))
             v["p"] = np.round(np.stack([t[:, 0], t[:, 2], -t[:, 1]], 1) * 10000)   # Blender (z ke atas, +y depan) -> aplikasi
             v["n"] = np.round(np.clip(np.stack([t[:, 3], t[:, 5], -t[:, 4]], 1), -1, 1) * 127)
-            v["c"] = np.round(np.clip(t[:, 9:12], 0, 1) * 255)
-            v["m"] = t[:, 12]
-            v["t"] = np.round(np.clip(uv, 0, 1) * 65535)
-            raw += struct.pack("<II", len(t), len(f)) + v.tobytes() + f.astype("<u2").tobytes()
-    out = os.path.join(a.out, "people.pvp")
-    with open(out, "wb") as fo:
+            v["c"] = np.round(np.clip(t[:, 6:9], 0, 1) * 255)
+            v["m"] = t[:, 9]
+            raw += struct.pack("<I", len(t)) + v.tobytes()
+    with open(path, "wb") as fo:
         with gzip.GzipFile(filename="", mode="wb", fileobj=fo, mtime=0, compresslevel=9) as g:
             g.write(raw)
-    print(f"EKSPOR {len(ORANG)} orang, {RAPAT * skala:.0f} piksel/m, {len(raw) / 1024:.0f} KB mentah, {os.path.getsize(out) / 1024:.0f} KB + atlas {os.path.getsize(gbr) / 1024:.0f} KB")
+    print(f"EKSPOR {len(ORANG)} orang, {len(raw) / 1024:.0f} KB mentah, {os.path.getsize(path) / 1024:.0f} KB")
+
+
+def pratinjau(orang, path):
+    """Dua baris: depan dan belakang, dengan lampu ungu dan jingga seperti di konser."""
+    sc = bpy.context.scene
+    baju = [lin(h) for h in ("D9A441", "5E2630", "2B6F77", "E8DCC8", "B5533C", "3F4F86", "7A5AA6", "2F3440")]
+    m = bpy.data.materials.new("w")
+    m.use_nodes = True
+    a = m.node_tree.nodes.new("ShaderNodeVertexColor")
+    a.layer_name = "c"
+    b = m.node_tree.nodes["Principled BSDF"]
+    m.node_tree.links.new(a.outputs[0], b.inputs["Base Color"])
+    b.inputs["Roughness"].default_value = 0.6
+    for i, lods in enumerate(orang):
+        t = lods[0]
+        me = mesh_dari(t[:, :3], np.arange(len(t)).reshape(-1, 3))
+        col = me.color_attributes.new("c", "FLOAT_COLOR", "POINT")
+        rgb = t[:, 6:9] ** 2.2
+        tanda = (np.ptp(t[:, 6:9], 1) < 0.003) & (t[:, 6] > 0.5)
+        rgb[tanda] = rgb[tanda] * baju[i % len(baju)]
+        col.data.foreach_set("color", np.concatenate([rgb, np.ones((len(t), 1))], 1).astype(np.float32).ravel())
+        me.materials.append(m)
+        for baris in (0, 1):
+            q = tautkan("o", me)
+            q.location = ((i - (len(orang) - 1) / 2) * 0.95, 0, -baris * 2.25)
+            q.rotation_euler = (0, 0, math.pi - 0.35 if baris == 0 else 0.35)
+    for warna, arah, kuat in (((1, 0.62, 0.42), (0.9, 0.2, 0.5), 3.2), ((0.55, 0.35, 1.0), (-1.0, 0.35, 0.25), 3.0), ((1, 0.9, 0.95), (0.1, 1.0, -0.6), 1.3)):
+        l = bpy.data.lights.new("l", "SUN")
+        l.color, l.energy, l.angle = warna, kuat, 0.3
+        q = tautkan("l", l)
+        q.rotation_euler = Vector((-arah[0], arah[1], -abs(arah[2]))).to_track_quat("-Z", "Y").to_euler()
+    sc.world = bpy.data.worlds.new("w")
+    sc.world.use_nodes = True
+    sc.world.node_tree.nodes["Background"].inputs[0].default_value = (0.10, 0.06, 0.16, 1)
+    c = bpy.data.cameras.new("c")
+    c.type, c.ortho_scale = "ORTHO", max(len(orang) * 0.95 + 0.2, 4.6)
+    q = tautkan("c", c)
+    q.location, q.rotation_euler = (0, -8, -0.15), (math.pi / 2, 0, 0)
+    sc.camera = q
+    sc.render.engine, sc.cycles.device, sc.cycles.samples = "CYCLES", "CPU", 24
+    sc.render.threads_mode, sc.render.threads = "FIXED", 8
+    n = c.ortho_scale
+    sc.render.resolution_x, sc.render.resolution_y = int(320 * n), int(320 * 4.6)
+    sc.render.filepath = os.path.abspath(path)
+    bpy.ops.render.render(write_still=True)
 
 
 def main():
@@ -490,10 +650,28 @@ def main():
     a.add_argument("--people", default="")
     a.add_argument("--only", default=",".join(ORANG))
     a.add_argument("--bagian", default="")
+    a.add_argument("--lihat", default="", help="gambar pratinjau (depan dan belakang)")
     a.add_argument("--gabung", default="")
     a.add_argument("--out", default="")
     a = a.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else None)
-    tahap_gabung(a) if a.gabung else tahap_orang(a)
+    if a.gabung:
+        return gabung(a.gabung, os.path.join(a.out, "people.pvp"))
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    names = a.only.split(",")
+    with bpy.data.libraries.load(os.path.abspath(a.people), link=False) as (_, dst):
+        dst.objects = ["orang_" + n for n in names]
+    rng = np.random.default_rng(3)
+    rays = [(math.sqrt(p) * math.cos(6.2832 * q), math.sqrt(p) * math.sin(6.2832 * q), math.sqrt(1 - p)) for p, q in zip(rng.random(24), rng.random(24))]
+    orang = []
+    for n, o in zip(names, dst.objects):
+        lods = [warnai(l, rays, np.random.default_rng(ORANG.index(n))) for l in orang_bersegi(o, n, [r for r in rays if r[2] > 0.15][:14])]
+        orang.append(lods)
+        if a.bagian:
+            os.makedirs(a.bagian, exist_ok=True)
+            np.savez_compressed(os.path.join(a.bagian, n + ".npz"), **{f"t{i}": t.astype(np.float32) for i, t in enumerate(lods)})
+        print("BERSEGI", n, [len(t) // 3 for t in lods], flush=True)
+    if a.lihat:
+        pratinjau(orang, a.lihat)
 
 
 if __name__ == "__main__":

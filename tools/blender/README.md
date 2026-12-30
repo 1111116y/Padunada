@@ -63,6 +63,26 @@ Sidik denah hanya mencakup data konser. Bila aturan di `VenueLayout.kt` diubah, 
 posisi zona bergeser. Tes `renderedPhotosUseTheCurrentViewpoints` menangkap hal itu: konser yang gagal di tes
 ini harus dirender ulang, termasuk panorama POV-nya.
 
+## Cahaya pantul mode 3D (kisi cahaya)
+
+Mode 3D memakai cahaya panggung yang dihitung lebih dulu oleh Cycles bila ada
+`app/src/main/assets/venue_light/<concertId>.pvl` dan sidik denahnya masih cocok. Tanpa berkas itu, mode 3D
+memakai rumus cahaya sederhana di shader, jadi konser yang belum dipanggang tetap tampil.
+
+1. Ekspor scene seperti di atas (`SceneExportTool`; berkas `live*.f32` adalah geometri mode 3D).
+2. Panggang satu konser (±1 menit di Intel Arc):
+
+   ```
+   blender --background --factory-startup --python tools/blender/light_bake.py -- \
+     --scene <dir-scene>/<concertId> --out app/src/main/assets/venue_light --grid 72 --samples 96
+   ```
+
+Ruang venue diisi kisi titik. Tiap titik menyimpan terang cahaya panggung dan terang langit dari enam arah
+(lihat keterangan format di `light_bake.py`), lalu mode 3D mewarnainya dengan palet konser. Panggang ulang
+setelah denah berubah; tes `VenueLightTest` menangkap berkas yang basi atau kisi yang tidak menutupi penonton.
+Letak panggung dan layar diatur di `VenueModel.kt` dan tidak ikut dalam sidik denah, jadi panggang ulang juga
+bila bagian itu diubah.
+
 ## Panorama POV suasana konser
 
 Pemandangan 360° dari kursi (`pano_<id>.webp`) dirender terpisah dengan suasana konser malam: layar LED,
@@ -104,8 +124,9 @@ Berkas pendukung:
   (tes `ledImagesMatchTheConcertTitles`).
 - `pov_themes.json` menyimpan warna tiap konser. Warna yang sama dipakai mode 3D lewat `ShowThemes`
   (`ShowLook.kt`), jadi ubah keduanya bersamaan.
-- `people_export.py` meringankan pustaka penonton untuk mode 3D: bentuk tiap orang dalam tiga tingkat rincian
-  (`assets/venues/people.pvp`) dan atlas wajah serta pakaiannya (`assets/venues/people.webp`). Tahap pertama bisa dibagi
+- `people_export.py` mengubah pustaka penonton menjadi karakter low-poly untuk mode 3D (`assets/venues/people.pvp`):
+  bidang datar berwarna polos, kepala lebih besar, wajah sederhana, dalam tiga tingkat rincian. Pose, rambut, kerudung,
+  topi, dan tasnya tetap dari tokoh aslinya; foto 360° tetap memakai tokoh aslinya. Tahap pertama bisa dibagi
   ke beberapa proses dengan `--only`:
 
   ```

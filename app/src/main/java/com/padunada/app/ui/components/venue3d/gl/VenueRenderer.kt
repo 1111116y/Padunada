@@ -16,7 +16,9 @@ import com.padunada.app.ui.components.venue3d.MeshBuilder
 import com.padunada.app.ui.components.venue3d.Rgb
 import com.padunada.app.ui.components.venue3d.ShowTheme
 import com.padunada.app.ui.components.venue3d.StageGlow
+import com.padunada.app.ui.components.venue3d.StageScreen
 import com.padunada.app.ui.components.venue3d.Vec3
+import com.padunada.app.ui.components.venue3d.VenueLight
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -53,8 +55,10 @@ class ShowScene(
     val tiers: List<BowlTier>,
     /** Batas dinding ruang tertutup; null untuk venue terbuka. */
     val room: FloorRect? = null,
-    /** Atlas wajah dan pakaian penonton (PeopleAsset); null bila aset orang tidak ada. */
-    val people: Bitmap? = null
+    /** Layar LED datar yang dipantulkan lantai. */
+    val screens: List<StageScreen> = emptyList(),
+    /** Cahaya panggung hasil hitungan Blender; null = memakai rumus cahaya di shader. */
+    val light: VenueLight? = null
 )
 
 class DynamicScene(
@@ -68,6 +72,8 @@ class DynamicScene(
  * - Lampu rumah redup dengan shadow map (2048², PCF 4 sampel), dirender ulang hanya saat isi scene berubah.
  * - Cahaya panggung berwarna, layar LED dan pita tribun bergambar ([LedArt]), kolam cahaya di tribun atas.
  * - Kabut yang disinari panggung (airlight analitik) dan berkas lampu aditif bertepi lembut.
+ * - Cahaya panggung dan pantulannya dari kisi cahaya Blender ([VenueLight]) bila tersedia untuk konsernya.
+ * - Lantai memantulkan layar LED; layar dan lampu berpendar lewat [PostProcess].
  * - Instancing untuk kursi, penonton, pohon, mobil; langit malam; tone mapping ACES, gamma, vignette.
  */
 class VenueRenderer : GLSurfaceView.Renderer {
@@ -91,7 +97,11 @@ class VenueRenderer : GLSurfaceView.Renderer {
     private var show: ShowScene? = null
     private var center = Vec3(0f, 0f, 0f)
     private var radius = 100f
-    private val textures = IntArray(4)
+    private val textures = IntArray(3)
+    private var lightTex = 0
+    private var blurProgram = 0
+    private var compositeProgram = 0
+    private var post: PostProcess? = null
     private var depthProgram = 0
     private var skyProgram = 0
     private var width = 1f
@@ -121,7 +131,11 @@ class VenueRenderer : GLSurfaceView.Renderer {
         beamProgram = buildProgram(VenueShaders.VERTEX, VenueShaders.BEAM_FRAGMENT)
         depthProgram = buildProgram(VenueShaders.VERTEX, VenueShaders.DEPTH_FRAGMENT)
         skyProgram = buildProgram(VenueShaders.SKY_VERTEX, VenueShaders.SKY_FRAGMENT)
+        blurProgram = buildProgram(PostProcess.SCREEN_VERTEX, PostProcess.BLUR_FRAGMENT)
+        compositeProgram = buildProgram(PostProcess.SCREEN_VERTEX, PostProcess.COMPOSITE_FRAGMENT)
         textures.fill(0)
+        lightTex = 0
+        post = null
         val vao = IntArray(1)
         GLES30.glGenVertexArrays(1, vao, 0)
         skyVao = vao[0]
@@ -137,6 +151,8 @@ class VenueRenderer : GLSurfaceView.Renderer {
     override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) {
         width = w.toFloat()
         height = h.toFloat()
+        post?.release()
+        post = PostProcess(w, h).let { if (it.ok) it else { it.release(); null } }
     }
 
     override fun onDrawFrame(gl: GL10?) {
@@ -157,7 +173,8 @@ class VenueRenderer : GLSurfaceView.Renderer {
             uploadTexture(textures[0], s.show.screen, GLES30.GL_REPEAT)
             uploadTexture(textures[1], s.show.side, GLES30.GL_CLAMP_TO_EDGE)
             uploadTexture(textures[2], s.show.ribbon, GLES30.GL_REPEAT)
-            s.show.people?.let { uploadTexture(textures[3], it, GLES30.GL_CLAMP_TO_EDGE) }
+            if (lightTex != 0) GLES30.glDeleteTextures(1, intArrayOf(lightTex), 0)
+            lightTex = s.show.light?.let(::uploadLight) ?: 0
             computeLightMatrix(s.shadowCenter, s.shadowRadius)
             shadowDirty = true
         }
@@ -176,9 +193,11 @@ class VenueRenderer : GLSurfaceView.Renderer {
             shadowDirty = false
         }
 
-        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+        val fx = if (pose != null && show != null) post else null
+        if (fx != null) fx.begin() else GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
         GLES30.glViewport(0, 0, width.toInt(), height.toInt())
-        GLES30.glClearColor(0.03f, 0.03f, 0.05f, 1f)
+        // Alpha buffer scene = seberapa menyala pikselnya, dibaca PostProcess.
+        GLES30.glClearColor(0.03f, 0.03f, 0.05f, 0f)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
 
         val p = pose ?: return
@@ -208,11 +227,12 @@ class VenueRenderer : GLSurfaceView.Renderer {
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, shadowTex)
         GLES30.glUniform1i(u(program, "uShadowMap"), 1)
-        listOf("uScreenTex", "uSideTex", "uRibbonTex", "uPeopleTex").forEachIndexed { i, name ->
+        listOf("uScreenTex", "uSideTex", "uRibbonTex").forEachIndexed { i, name ->
             GLES30.glActiveTexture(GLES30.GL_TEXTURE2 + i)
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textures[i])
             GLES30.glUniform1i(u(program, name), 2 + i)
         }
+        lightUniforms(look)
 
         drawGeometry(program)
         // Langit digambar setelah geometri: hanya piksel yang masih kosong yang dihitung.
@@ -226,11 +246,33 @@ class VenueRenderer : GLSurfaceView.Renderer {
         GLES30.glUniform3f(u(beamProgram, "uEye"), p.eye.x, p.eye.y, p.eye.z)
         GLES30.glUniform1f(u(beamProgram, "uBeam"), 0.62f * (1f - 0.6f * houseLights))
         GLES30.glEnable(GLES30.GL_BLEND)
-        GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE)
+        GLES30.glBlendFuncSeparate(GLES30.GL_ONE, GLES30.GL_ONE, GLES30.GL_ZERO, GLES30.GL_ONE)
         GLES30.glDepthMask(false)
         beamMesh?.draw()
         GLES30.glDepthMask(true)
         GLES30.glDisable(GLES30.GL_BLEND)
+        // Saat memilih kursi pendarnya ditipiskan supaya warna status kursi tetap jelas.
+        fx?.finish(blurProgram, compositeProgram, ::u, 1f - 0.7f * houseLights)
+    }
+
+    /** Kisi cahaya Blender dan layar LED yang dipantulkan lantai. */
+    private fun lightUniforms(look: ShowScene) {
+        val light = look.light.takeIf { lightTex != 0 }
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE5)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, lightTex)
+        GLES30.glUniform1i(u(program, "uLightTex"), 5)
+        GLES30.glUniform1i(u(program, "uBaked"), if (light != null) 1 else 0)
+        if (light != null) {
+            GLES30.glUniform3f(u(program, "uLightMin"), light.min.x, light.min.y, light.min.z)
+            GLES30.glUniform3f(u(program, "uLightSize"), light.size.x, light.size.y, light.size.z)
+            GLES30.glUniform3f(u(program, "uLightDim"), light.nx.toFloat(), light.ny.toFloat(), light.nz.toFloat())
+        }
+        val s = look.screens.firstOrNull()
+        GLES30.glUniform4f(u(program, "uLed"), s?.center?.x ?: 0f, s?.center?.y ?: 0f, s?.center?.z ?: 0f, s?.halfWidth ?: 0f)
+        GLES30.glUniform1f(u(program, "uLedHalfHeight"), s?.halfHeight ?: 1f)
+        val c = s?.crop ?: floatArrayOf(0f, 0f, 1f, 1f)
+        GLES30.glUniform4f(u(program, "uLedCrop"), c[0], c[1], c[2], c[3])
+        GLES30.glUniform1f(u(program, "uLedTexels"), look.screen.width.toFloat())
     }
 
     /** Uniform bersama geometri dan langit: panggung, warna, dan kabut. */
@@ -285,15 +327,36 @@ class VenueRenderer : GLSurfaceView.Renderer {
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
     }
 
+    private fun uploadLight(light: VenueLight): Int {
+        val id = IntArray(1)
+        GLES30.glGenTextures(1, id, 0)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, id[0])
+        light.texels.position(0)
+        GLES30.glTexImage3D(
+            GLES30.GL_TEXTURE_3D, 0, GLES30.GL_RG16F, light.nx, light.ny * VenueLight.SIDES, light.nz, 0,
+            GLES30.GL_RG, GLES30.GL_HALF_FLOAT, light.texels
+        )
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+        for (axis in listOf(GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_TEXTURE_WRAP_R)) {
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, axis, GLES30.GL_CLAMP_TO_EDGE)
+        }
+        return id[0]
+    }
+
     private fun drawGeometry(prog: Int) {
         GLES30.glUniform1i(u(prog, "uInstanced"), 0)
+        GLES30.glUniform1i(u(prog, "uBlended"), 0)
         staticMesh?.draw()
         floorMesh?.draw()
         GLES30.glUniform1i(u(prog, "uInstanced"), 1)
         staticBatches.forEach { it.draw() }
-        // Bayangan sentuh penonton tembus pandang; bagian lain dari batch tetap pekat (alpha 1).
+        // Bayangan sentuh penonton tembus pandang; bagian lain dari batch tetap pekat (alpha 1). Karena itu alpha di
+        // sini berarti kepekatan, dan pencampurannya menghapus tanda menyala dari benda di belakang orang.
+        GLES30.glUniform1i(u(prog, "uBlended"), 1)
         GLES30.glEnable(GLES30.GL_BLEND)
-        GLES30.glBlendFuncSeparate(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA, GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+        GLES30.glBlendFuncSeparate(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA, GLES30.GL_ZERO, GLES30.GL_ONE_MINUS_SRC_ALPHA)
         dynamicBatches.forEach { it.draw() }
         GLES30.glDisable(GLES30.GL_BLEND)
     }
@@ -506,15 +569,11 @@ class VenueRenderer : GLSurfaceView.Renderer {
     }
 }
 
-/** Pilih konfigurasi EGL dengan MSAA 4x bila tersedia, selain itu tanpa MSAA. */
-class MsaaConfigChooser : GLSurfaceView.EGLConfigChooser {
+/** Konfigurasi EGL OpenGL ES 3 tanpa MSAA: penghalusan tepi dilakukan di buffer milik [PostProcess]. */
+class Es3ConfigChooser : GLSurfaceView.EGLConfigChooser {
     override fun chooseConfig(egl: EGL10, display: EGLDisplay): EGLConfig {
         val es3 = 0x40 // EGL_OPENGL_ES3_BIT_KHR
         val attempts = listOf(
-            intArrayOf(
-                EGL10.EGL_RED_SIZE, 8, EGL10.EGL_GREEN_SIZE, 8, EGL10.EGL_BLUE_SIZE, 8, EGL10.EGL_DEPTH_SIZE, 24,
-                EGL10.EGL_RENDERABLE_TYPE, es3, EGL10.EGL_SAMPLE_BUFFERS, 1, EGL10.EGL_SAMPLES, 4, EGL10.EGL_NONE
-            ),
             intArrayOf(
                 EGL10.EGL_RED_SIZE, 8, EGL10.EGL_GREEN_SIZE, 8, EGL10.EGL_BLUE_SIZE, 8, EGL10.EGL_DEPTH_SIZE, 24,
                 EGL10.EGL_RENDERABLE_TYPE, es3, EGL10.EGL_NONE
@@ -541,7 +600,7 @@ class VenueGlView(context: Context) : GLSurfaceView(context) {
 
     init {
         setEGLContextClientVersion(3)
-        setEGLConfigChooser(MsaaConfigChooser())
+        setEGLConfigChooser(Es3ConfigChooser())
         preserveEGLContextOnPause = true
         setRenderer(renderer)
         renderMode = RENDERMODE_WHEN_DIRTY
