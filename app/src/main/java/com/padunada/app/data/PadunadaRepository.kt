@@ -108,7 +108,9 @@ class PadunadaRepository(
             _orders.value = if (seedChanged) withRefreshedOrderLabels(snapshot.orders) else snapshot.orders
             _reports.value = snapshot.reports
             _notifications.value = snapshot.notifications
-            orderCounter = snapshot.orderCounter
+            // Kode pesanan adalah kunci utama tabel: nomor berikutnya tidak boleh mengulang kode yang sudah ada.
+            val lastCode = snapshot.orders.mapNotNull { it.orderCode.removePrefix(ORDER_PREFIX).toIntOrNull() }.maxOrNull() ?: 0
+            orderCounter = maxOf(snapshot.orderCounter, lastCode + 1)
             reportCounter = snapshot.reportCounter
             _accounts.value = withDemoAccounts(snapshot.accounts)
             _currentAccount.value = snapshot.sessionAccountId?.let { id -> _accounts.value.find { it.id == id } }
@@ -853,7 +855,7 @@ class PadunadaRepository(
         // Tidak boleh melebihi sisa kuota: kuota yang dikurangi harus sama dengan yang nanti dilepas.
         if (qty > category.remainingQuota) return null
 
-        val orderCode = "PN-${orderCounter++}"
+        val orderCode = "$ORDER_PREFIX${orderCounter++}"
         val order = TicketOrder(
             orderCode = orderCode,
             concertId = concert.id,
@@ -1187,6 +1189,8 @@ class PadunadaRepository(
         const val PAYMENT_WINDOW_MILLIS = PAYMENT_WINDOW_MINUTES * 60_000L
         /** Batas panjang nama profil. */
         const val MAX_NAME_LENGTH = 60
+        /** Awalan kode pesanan, mis. "PN-260003". */
+        private const val ORDER_PREFIX = "PN-"
     }
 
     /**

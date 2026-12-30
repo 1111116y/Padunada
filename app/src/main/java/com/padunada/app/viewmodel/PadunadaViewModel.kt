@@ -13,6 +13,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 import com.padunada.app.data.PadunadaRepository
+import com.padunada.app.data.local.PadunadaDatabase
+import com.padunada.app.data.local.RoomStateStore
 import com.padunada.app.model.Band
 import com.padunada.app.model.BuyerReport
 import com.padunada.app.model.Concert
@@ -56,13 +58,15 @@ class PadunadaViewModel(
 ) : ViewModel() {
 
     companion object {
-        /** ViewModel aplikasi: state disimpan ke file internal agar bertahan saat app ditutup. */
+        /** ViewModel aplikasi: pesanan disimpan di database Room, state lain di file internal. */
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY])
-                PadunadaViewModel(
-                    PadunadaRepository(store = FileStateStore(File(app.filesDir, "padunada-state.json")), loadOnInit = false)
+                val store = RoomStateStore(
+                    dao = PadunadaDatabase.get(app).ticketOrderDao(),
+                    file = FileStateStore(File(app.filesDir, "padunada-state.json"))
                 )
+                PadunadaViewModel(PadunadaRepository(store = store, loadOnInit = false))
             }
         }
         private const val EXPIRY_CHECK_MILLIS = 15_000L
@@ -71,7 +75,7 @@ class PadunadaViewModel(
     init {
         // Lepas kursi pesanan yang tenggat bayarnya lewat, walau tidak ada yang membuka layar pesanan.
         viewModelScope.launch {
-            // Baca & urai file simpanan di thread latar, terapkan di thread utama.
+            // Baca database & file simpanan di thread latar, terapkan di thread utama.
             if (!repository.ready.value) {
                 val snapshot = withContext(Dispatchers.IO) { repository.loadSnapshot() }
                 repository.applySnapshot(snapshot)
