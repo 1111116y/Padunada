@@ -31,7 +31,9 @@ data class PadunadaSnapshot(
     /** Akun yang sedang masuk; null = tampilkan halaman masuk. */
     val sessionAccountId: String? = null,
     /** Notifikasi penonton (kosong pada snapshot lama). */
-    val notifications: List<com.padunada.app.model.AudienceNotification> = emptyList()
+    val notifications: List<com.padunada.app.model.AudienceNotification> = emptyList(),
+    /** true = pesanan ada di tabel database dan [orders] di file ini kosong; false = file dari sebelum ada database. */
+    val ordersInDatabase: Boolean = false
 ) {
     companion object {
         /** Naikkan bila struktur berubah tidak kompatibel; snapshot lama lalu diabaikan (kembali ke seed). */
@@ -39,11 +41,15 @@ data class PadunadaSnapshot(
     }
 }
 
-/** Tempat menyimpan snapshot. Implementasi file untuk aplikasi; versi memori untuk tes. */
+/** Tempat menyimpan snapshot. Aplikasi memakai [com.padunada.app.data.local.RoomStateStore]; versi memori untuk tes. */
 interface StateStore {
     fun load(): PadunadaSnapshot?
     fun save(snapshot: PadunadaSnapshot)
     fun clear()
+}
+
+internal fun logWarn(message: String) {
+    runCatching { android.util.Log.w("PadunadaStateStore", message) }.onFailure { System.err.println(message) }
 }
 
 internal val snapshotJson = Json {
@@ -69,7 +75,7 @@ class FileStateStore(private val file: File) : StateStore {
         val result = runCatching { snapshotJson.decodeFromString(PadunadaSnapshot.serializer(), file.readText()) }
         val snap = result.getOrNull()
         if (snap != null && snap.schemaVersion == PadunadaSnapshot.SCHEMA_VERSION) return snap
-        val backup = File(file.parentFile, "${file.name}.bak-${System.currentTimeMillis()}")
+        val backup = backupFile(file.name)
         val moved = file.renameTo(backup)
         logWarn(
             "Snapshot tidak terbaca (${result.exceptionOrNull()?.message ?: "skema ${snap?.schemaVersion}"}); " +
@@ -78,25 +84,32 @@ class FileStateStore(private val file: File) : StateStore {
         return null
     }
 
-    private fun logWarn(message: String) {
-        runCatching { android.util.Log.w("PadunadaStateStore", message) }.onFailure { System.err.println(message) }
-    }
+    internal fun backupFile(name: String) = File(file.parentFile, "$name.bak-${System.currentTimeMillis()}")
 
     override fun save(snapshot: PadunadaSnapshot) {
-        writer.execute {
-            runCatching {
-                val tmp = File(file.parentFile, file.name + ".tmp")
-                tmp.writeText(snapshotJson.encodeToString(PadunadaSnapshot.serializer(), snapshot))
-                if (!tmp.renameTo(file)) {
-                    file.delete()
-                    tmp.renameTo(file)
-                }
-            }
+        writer.execute { runCatching { write(snapshot) } }
+    }
+
+    /**
+     * Tulis langsung di thread pemanggil. [beforeCommit] berjalan setelah isi baru siap di file sementara dan
+     * tepat sebelum menggantikan file lama; bila gagal, file lama tidak berubah.
+     */
+    internal fun write(snapshot: PadunadaSnapshot, beforeCommit: () -> Unit = {}) {
+        val tmp = File(file.parentFile, file.name + ".tmp")
+        tmp.writeText(snapshotJson.encodeToString(PadunadaSnapshot.serializer(), snapshot))
+        beforeCommit()
+        if (!tmp.renameTo(file)) {
+            file.delete()
+            tmp.renameTo(file)
         }
     }
 
+    internal fun delete() {
+        file.delete()
+    }
+
     override fun clear() {
-        writer.execute { file.delete() }
+        writer.execute { delete() }
     }
 }
 

@@ -1,0 +1,229 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "9b9780611c49c0198a66a5f7c3c7b8ae",
+    "entities": [
+      {
+        "tableName": "ticket_orders",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`sortIndex` INTEGER NOT NULL, `orderCode` TEXT NOT NULL, `concertId` TEXT NOT NULL, `concertTitle` TEXT NOT NULL, `artistDisplay` TEXT NOT NULL, `dateLabel` TEXT NOT NULL, `venueName` TEXT NOT NULL, `city` TEXT NOT NULL, `categoryName` TEXT NOT NULL, `unitType` TEXT NOT NULL, `selectedSeatLabels` TEXT NOT NULL, `quantity` INTEGER NOT NULL, `unitPrice` INTEGER NOT NULL, `totalPrice` INTEGER NOT NULL, `createdAt` TEXT NOT NULL, `isArchiveSimulation` INTEGER NOT NULL, `concertEditorialStatus` TEXT NOT NULL, `statusNote` TEXT NOT NULL, `buyerName` TEXT NOT NULL, `buyerAccountId` TEXT, `paymentMethod` TEXT NOT NULL, `paymentStatus` TEXT NOT NULL, `payerName` TEXT NOT NULL, `paidAmount` INTEGER NOT NULL, `paymentReference` TEXT NOT NULL, `paymentSubmittedAt` TEXT, `paymentValidatedBy` TEXT, `paymentValidatedAt` TEXT, `paymentNote` TEXT NOT NULL, `inventoryHeld` INTEGER NOT NULL, `categoryId` TEXT NOT NULL, `heldUnitIds` TEXT NOT NULL, `createdAtMillis` INTEGER NOT NULL, `paymentDueAtMillis` INTEGER, `cancelledBy` TEXT, PRIMARY KEY(`orderCode`))",
+        "fields": [
+          {
+            "fieldPath": "sortIndex",
+            "columnName": "sortIndex",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "order.orderCode",
+            "columnName": "orderCode",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "order.concertId",
+            "columnName": "concertId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "order.concertTitle",
+            "columnName": "concertTitle",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "order.artistDisplay",
+            "columnName": "artistDisplay",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "order.dateLabel",
+            "columnName": "dateLabel",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "order.venueName",
+            "columnName": "venueName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "order.city",
+            "columnName": "city",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "order.categoryName",
+            "columnName": "categoryName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "order.unitType",
+            "columnName": "unitType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "order.selectedSeatLabels",
+            "columnName": "selectedSeatLabels",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "order.quantity",
+            "columnName": "quantity",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "order.unitPrice",
+            "columnName": "unitPrice",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "order.totalPrice",
+            "columnName": "totalPrice",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "order.createdAt",
+            "columnName": "createdAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "order.isArchiveSimulation",
+            "columnName": "isArchiveSimulation",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "order.concertEditorialStatus",
+            "columnName": "concertEditorialStatus",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "order.statusNote",
+            "columnName": "statusNote",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "order.buyerName",
+            "columnName": "buyerName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "order.buyerAccountId",
+            "columnName": "buyerAccountId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "order.paymentMethod",
+            "columnName": "paymentMethod",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "order.paymentStatus",
+            "columnName": "paymentStatus",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "order.payerName",
+            "columnName": "payerName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "order.paidAmount",
+            "columnName": "paidAmount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "order.paymentReference",
+            "columnName": "paymentReference",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "order.paymentSubmittedAt",
+            "columnName": "paymentSubmittedAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "order.paymentValidatedBy",
+            "columnName": "paymentValidatedBy",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "order.paymentValidatedAt",
+            "columnName": "paymentValidatedAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "order.paymentNote",
+            "columnName": "paymentNote",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "order.inventoryHeld",
+            "columnName": "inventoryHeld",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "order.categoryId",
+            "columnName": "categoryId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "order.heldUnitIds",
+            "columnName": "heldUnitIds",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "order.createdAtMillis",
+            "columnName": "createdAtMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "order.paymentDueAtMillis",
+            "columnName": "paymentDueAtMillis",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "order.cancelledBy",
+            "columnName": "cancelledBy",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "orderCode"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '9b9780611c49c0198a66a5f7c3c7b8ae')"
+    ]
+  }
+}
