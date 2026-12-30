@@ -5,7 +5,7 @@ data class ShowTheme(val deep: Rgb, val mid: Rgb, val hot: Rgb, val sun: Rgb)
 
 /**
  * Palet cahaya dan teks layar LED untuk mode 3D. Warnanya sama dengan `tools/blender/pov_themes.json`
- * supaya mode 3D dan foto 360° terasa satu konser. Konser tanpa palet khusus memakai palet cadangan tetap.
+ * supaya cahaya dan gambar layar LED terasa satu konser. Konser tanpa palet khusus memakai palet cadangan tetap.
  */
 object ShowThemes {
     private fun t(deep: Long, mid: Long, hot: Long, sun: Long) = ShowTheme(Rgb.hex(deep), Rgb.hex(mid), Rgb.hex(hot), Rgb.hex(sun))
@@ -51,3 +51,6 @@ object ShowThemes {
 
 /** Sumber cahaya panggung untuk shader: titik tengah layar dan lebar panggung (m). */
 data class StageGlow(val center: Vec3, val size: Float)
+
+/** Layar LED utama yang menghadap +z, untuk pantulannya di lantai; [crop] = u0, v0, u1, v1 pada gambar layar. */
+class StageScreen(val center: Vec3, val halfWidth: Float, val halfHeight: Float, val crop: FloatArray)

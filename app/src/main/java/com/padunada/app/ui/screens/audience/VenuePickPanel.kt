@@ -40,56 +40,21 @@ import com.padunada.app.model.TicketCategory
 import com.padunada.app.model.TicketUnitType
 import com.padunada.app.ui.components.formatRupiah
 import com.padunada.app.ui.theme.CharcoalText
-import com.padunada.app.ui.theme.CreamBackground
 import com.padunada.app.ui.theme.DeepTeal
 import com.padunada.app.ui.theme.MutedSlate
 import com.padunada.app.ui.theme.SoftBeige
 import com.padunada.app.ui.theme.SubtleOutline
 import com.padunada.app.ui.theme.VibrantOrange
 
-/** Warna panel pilih: gelap (di atas foto) atau terang (kartu di atas denah 3D). */
-internal class PickColors(
-    val title: Color,
-    val body: Color,
-    val muted: Color,
-    val chip: Color,
-    val chipBorder: Color,
-    val outline: Color,
-    val disabled: Color
-) {
-    companion object {
-        val Dark = PickColors(
-            title = CreamBackground,
-            body = CreamBackground,
-            muted = CreamBackground.copy(alpha = 0.75f),
-            chip = Color.White.copy(alpha = 0.08f),
-            chipBorder = Color.White.copy(alpha = 0.18f),
-            outline = CreamBackground,
-            disabled = Color.White.copy(alpha = 0.12f)
-        )
-        val Light = PickColors(
-            title = DeepTeal,
-            body = CharcoalText,
-            muted = MutedSlate,
-            chip = SoftBeige,
-            chipBorder = SubtleOutline,
-            outline = DeepTeal,
-            disabled = SoftBeige
-        )
-    }
-}
-
 /**
  * Isi panel langkah "pilih" di denah: kursi terpilih (diketuk di denah), jumlah tiket, atau meja/sesi,
- * lalu tombol pandangan 360°/POV dan "Ringkasan" yang langsung membuat draf pesanan.
+ * lalu tombol POV dan "Ringkasan" yang langsung membuat draf pesanan.
  */
 @Composable
 internal fun PickControls(
     concert: Concert,
     category: TicketCategory,
     pick: VenuePick,
-    colors: PickColors,
-    viewLabel: String,
     onView: () -> Unit,
     onOrder: () -> Unit,
     legend: @Composable () -> Unit
@@ -103,14 +68,14 @@ internal fun PickControls(
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(category.name, style = MaterialTheme.typography.titleMedium, color = colors.title, maxLines = 1)
+                Text(category.name, style = MaterialTheme.typography.titleMedium, color = DeepTeal, maxLines = 2)
                 Text(
                     when {
                         category.isSoldOut -> "Habis"
                         else -> "${category.unitType.label} · ${category.remainingQuota} tersisa"
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = colors.muted,
+                    color = MutedSlate,
                     maxLines = 1
                 )
             }
@@ -124,7 +89,7 @@ internal fun PickControls(
                     style = MaterialTheme.typography.titleSmall
                 )
                 if (orderable && count > 0) {
-                    Text("$count × ${formatRupiah(category.price)}", color = colors.muted, style = MaterialTheme.typography.labelSmall)
+                    Text("$count × ${formatRupiah(category.price)}", color = MutedSlate, style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
@@ -135,13 +100,13 @@ internal fun PickControls(
                 pickSeats && category.seats.isEmpty() -> Text(
                     "Nomor kursi zona ini belum dirilis penyelenggara.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = colors.muted
+                    color = MutedSlate
                 )
                 pickSeats && seats.isEmpty() -> {
                     Text(
                         "Ketuk kursi di denah untuk memilih (maks. ${VenuePick.MAX_SEATS} kursi).",
                         style = MaterialTheme.typography.bodySmall,
-                        color = colors.muted
+                        color = MutedSlate
                     )
                     Spacer(Modifier.height(6.dp))
                     legend()
@@ -155,7 +120,6 @@ internal fun PickControls(
                         Chip(
                             text = "Baris ${s.row} · ${s.number}  ✕",
                             selected = true,
-                            colors = colors,
                             onClick = { pick.toggleSeat(category, s) }
                         )
                     }
@@ -170,7 +134,6 @@ internal fun PickControls(
                             text = if (u.isSold) "${u.name} · Habis" else "${u.name} · ${u.capacityLabel}",
                             selected = u.id in chosen,
                             enabled = !u.isSold,
-                            colors = colors,
                             onClick = { pick.toggleUnit(category, u.id) }
                         )
                     }
@@ -179,7 +142,6 @@ internal fun PickControls(
                     quantity = pick.quantity(category),
                     max = VenuePick.maxQuantity(category),
                     note = if (type == TicketUnitType.SYSTEM_ASSIGNED_SEAT) "Nomor kursi ditetapkan sistem" else null,
-                    colors = colors,
                     onChange = { pick.setQuantity(category, it) }
                 )
             }
@@ -190,17 +152,16 @@ internal fun PickControls(
             OutlinedButton(
                 onClick = onView,
                 shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.5.dp, colors.outline),
+                border = BorderStroke(1.5.dp, DeepTeal),
                 modifier = Modifier.weight(1f).height(48.dp)
             ) {
-                Icon(Icons.Rounded.Visibility, contentDescription = null, tint = colors.outline, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Visibility, contentDescription = null, tint = DeepTeal, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(viewLabel, color = colors.outline, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text("POV", color = DeepTeal, fontWeight = FontWeight.Bold, maxLines = 1)
             }
             OrderButton(
                 orderable = orderable,
                 count = count,
-                colors = colors,
                 onOrder = onOrder,
                 modifier = Modifier.weight(1.35f).height(48.dp)
             )
@@ -213,7 +174,6 @@ internal fun PickControls(
 internal fun OrderButton(
     orderable: Boolean,
     count: Int,
-    colors: PickColors,
     onOrder: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -221,7 +181,7 @@ internal fun OrderButton(
     Button(
         onClick = onOrder,
         enabled = enabled,
-        colors = ButtonDefaults.buttonColors(containerColor = VibrantOrange, disabledContainerColor = colors.disabled),
+        colors = ButtonDefaults.buttonColors(containerColor = VibrantOrange, disabledContainerColor = SoftBeige),
         shape = RoundedCornerShape(14.dp),
         modifier = modifier
     ) {
@@ -231,7 +191,7 @@ internal fun OrderButton(
                 count == 0 -> "Pilih kursi dulu"
                 else -> "Ringkasan ($count) →"
             },
-            color = if (enabled) Color.White else colors.muted,
+            color = if (enabled) Color.White else MutedSlate,
             fontWeight = FontWeight.Bold,
             maxLines = 1
         )
@@ -239,19 +199,19 @@ internal fun OrderButton(
 }
 
 @Composable
-private fun Chip(text: String, selected: Boolean, colors: PickColors, enabled: Boolean = true, onClick: () -> Unit) {
+private fun Chip(text: String, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = if (selected) VibrantOrange else colors.chip,
-        border = BorderStroke(1.dp, if (selected) VibrantOrange else colors.chipBorder),
+        color = if (selected) VibrantOrange else SoftBeige,
+        border = BorderStroke(1.dp, if (selected) VibrantOrange else SubtleOutline),
         modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = enabled, onClick = onClick)
     ) {
         Text(
             text,
             color = when {
                 selected -> Color.White
-                !enabled -> colors.muted.copy(alpha = 0.5f)
-                else -> colors.body
+                !enabled -> MutedSlate.copy(alpha = 0.5f)
+                else -> CharcoalText
             },
             style = MaterialTheme.typography.labelMedium,
             maxLines = 1,
@@ -261,19 +221,19 @@ private fun Chip(text: String, selected: Boolean, colors: PickColors, enabled: B
 }
 
 @Composable
-private fun QuantityStepper(quantity: Int, max: Int, note: String?, colors: PickColors, onChange: (Int) -> Unit) {
+private fun QuantityStepper(quantity: Int, max: Int, note: String?, onChange: (Int) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        StepButton(Icons.Rounded.Remove, "Kurangi", enabled = quantity > 1, colors = colors) { onChange(quantity - 1) }
+        StepButton(Icons.Rounded.Remove, "Kurangi", enabled = quantity > 1) { onChange(quantity - 1) }
         Text(
             "$quantity tiket",
             style = MaterialTheme.typography.titleSmall,
-            color = colors.body,
+            color = CharcoalText,
             modifier = Modifier.padding(horizontal = 14.dp)
         )
-        StepButton(Icons.Rounded.Add, "Tambah", enabled = quantity < max, colors = colors) { onChange(quantity + 1) }
+        StepButton(Icons.Rounded.Add, "Tambah", enabled = quantity < max) { onChange(quantity + 1) }
         if (note != null) {
             Spacer(Modifier.width(12.dp))
-            Text(note, style = MaterialTheme.typography.bodySmall, color = colors.muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+            Text(note, style = MaterialTheme.typography.bodySmall, color = MutedSlate, fontSize = 11.sp, modifier = Modifier.weight(1f))
         }
     }
 }
@@ -283,16 +243,15 @@ private fun StepButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     description: String,
     enabled: Boolean,
-    colors: PickColors,
     onClick: () -> Unit
 ) {
     Surface(
         shape = CircleShape,
-        color = if (enabled) VibrantOrange else colors.disabled,
+        color = if (enabled) VibrantOrange else SoftBeige,
         modifier = Modifier.size(34.dp).clip(CircleShape).clickable(enabled = enabled, onClick = onClick)
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = description, tint = if (enabled) Color.White else colors.muted, modifier = Modifier.size(18.dp))
+            Icon(icon, contentDescription = description, tint = if (enabled) Color.White else MutedSlate, modifier = Modifier.size(18.dp))
         }
     }
 }

@@ -78,7 +78,7 @@ android {
         buildConfig = true
     }
 
-    // Alat ekspor scene untuk render foto Blender (tools/blender/photo_render.py):
+    // Alat ekspor geometri mode 3D untuk memanggang cahaya di Blender (tools/blender/light_bake.py):
     //   gradlew testDebugUnitTest --tests "*SceneExportTool*" -PpadunadaExportDir=D:/out [-PpadunadaExportOnly=id1,id2]
     testOptions {
         unitTests.all {

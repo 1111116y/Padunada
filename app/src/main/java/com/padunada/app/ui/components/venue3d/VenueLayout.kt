@@ -452,14 +452,21 @@ class VenueLayout(val concert: Concert) {
             val zoneSeats = seats.indices.filter { seats[it].categoryId == cat.id }
             if (zoneSeats.isEmpty()) return@forEach
             val dataRows = cat.seats.map { it.row }.distinct()
+            val right = audienceRight(zoneSeats.map { seats[it].pos })
             val rowsInZone = zoneSeats.map { seats[it].tier * 100 + seats[it].row }.distinct().sorted()
             dataRows.forEachIndexed { k, rowLabel ->
                 val rowKey = rowsInZone.getOrNull(min(k + if (rowsInZone.size > dataRows.size + 1) 1 else 0, rowsInZone.size - 1))
                     ?: return@forEachIndexed
                 val slots = zoneSeats.filter { seats[it].tier * 100 + seats[it].row == rowKey }
-                    .sortedBy { lateralKey(seats[it].pos) }
+                    .sortedBy { -seats[it].pos.dot(right) }
                 val rowSeats = cat.seats.filter { it.row == rowLabel }.sortedBy { it.number }
-                val start = ((slots.size - rowSeats.size) / 2).coerceAtLeast(0)
+                // Serapat mungkin (tidak terbelah lorong), lalu sedekat mungkin dengan tengah zona.
+                val middle = seats[slots[slots.size / 2]].pos
+                val start = (0..(slots.size - rowSeats.size).coerceAtLeast(0)).minBy { i ->
+                    val first = seats[slots[i]].pos
+                    val last = seats[slots[min(i + rowSeats.size, slots.size) - 1]].pos
+                    (last - first).length() * 4f + ((first + last) * 0.5f - middle).length()
+                }
                 rowSeats.forEachIndexed { j, seat ->
                     val idx = slots.getOrNull(start + j) ?: return@forEachIndexed
                     val old = seats[idx]
@@ -470,11 +477,10 @@ class VenueLayout(val concert: Concert) {
         }
     }
 
-    /** Urutan lateral kursi dalam satu baris, dilihat dari panggung (kiri ke kanan penonton). */
-    private fun lateralKey(p: Vec3): Float {
-        val toStage = Vec3(stageFocus.x - p.x, 0f, stageFocus.z - p.z).normalized()
-        val right = toStage.cross(Vec3.UP) // kanan penonton yang menghadap panggung
-        return -(p.x * right.x + p.z * right.z)
+    /** Arah kanan penonton satu zona yang menghadap panggung; satu arah untuk semua barisnya, juga saat panggung di tengah. */
+    private fun audienceRight(zone: List<Vec3>): Vec3 {
+        val mid = zone.fold(Vec3(0f, 0f, 0f)) { a, p -> a + p } * (1f / zone.size)
+        return Vec3(stageFocus.x - mid.x, 0f, stageFocus.z - mid.z).normalized().cross(Vec3.UP)
     }
 
     /** Titik mata POV untuk kursi data, atau titik acuan zona. */
@@ -496,7 +502,22 @@ class VenueLayout(val concert: Concert) {
      * gelembungnya di belakang blok agar baris depan tidak tertutup.
      */
     fun infoAnchor(categoryId: String): Vec3? = sections[categoryId]?.let { s ->
+        dataSeats(categoryId).maxByOrNull { it.y }?.let { top -> return seatBlock(categoryId)?.first?.copy(y = top.y + 1.8f) }
         if (s.kind == SectionKind.SEATED_FLOOR && s.floor != null) Vec3(s.floor.cx, s.topHeight, s.floor.z1 + 2f) else s.labelAnchor
+    }
+
+    private fun dataSeats(categoryId: String): List<Vec3> =
+        concert.categories.find { it.id == categoryId }?.seats.orEmpty().mapNotNull { seatPosition(it.id) }
+
+    /** Titik tengah blok kursi bernomor satu zona dan jarak ke kursi terjauhnya. Null bila zona itu tanpa nomor kursi. */
+    fun seatBlock(categoryId: String): Pair<Vec3, Float>? {
+        val seats = dataSeats(categoryId).ifEmpty { return null }
+        val center = Vec3(
+            (seats.minOf { it.x } + seats.maxOf { it.x }) / 2f,
+            (seats.minOf { it.y } + seats.maxOf { it.y }) / 2f + 0.5f,
+            (seats.minOf { it.z } + seats.maxOf { it.z }) / 2f
+        )
+        return center to seats.maxOf { (it - center).length() }
     }
 
     /** Label baris: posisi ujung kiri tiap baris kursi data, dilihat dari kamera zonanya. */
